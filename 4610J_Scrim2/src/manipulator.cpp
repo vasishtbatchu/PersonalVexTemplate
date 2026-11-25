@@ -72,8 +72,12 @@ static const double LIFT_SIGN = -1.0;
 
 // Voltage sign that RAISES the cascade. Negative on this robot, which is also
 // the direction the ratchet on LCascade bites in. Everything that decides
-// "is this command lifting or lowering" goes through this.
-const double CASCADE_UP_VOLT_SIGN = -1.0;
+// "is this command lifting or lowering" goes through this, so flipping it here
+// flips the driver and cascade_pid() together.
+//
+// Plain double rather than const, to match the other tunables and to stay
+// clear of the namespace-scope const linkage rules.
+double CASCADE_UP_VOLT_SIGN = -1.0;
 
 // Volts used to spin the active toggler through the slipping ratchet.
 double CASCADE_TOGGLER_VOLT = 12.0;
@@ -83,11 +87,11 @@ double CASCADE_TOGGLER_VOLT = 12.0;
 static const double CASCADE_MIN_DEG = -1000;
 static const double CASCADE_MAX_DEG = 3000;
 
-// Lift position comes from a NON-ratchet motor. Reading the CascadeLift group
-// average would fold in LCascade, whose encoder stops tracking the lift the
-// moment its ratchet slips -- every position would drift by however much the
-// toggler had been spun.
-double cascade_position_deg() { return CascadePosition.position(degrees); }
+// Lift position comes from the CascadeLift group, which holds only the three
+// un-ratcheted motors. LCascade is excluded from that group precisely because
+// its encoder stops tracking the lift the moment its ratchet slips -- folding
+// it in would drift every reading by however far the toggler had been spun.
+double cascade_position_deg() { return CascadeLift.position(degrees); }
 
 bool cascade_at(double target_deg) {
   return fabs(target_deg - cascade_position_deg()) < CASCADE_SETTLE_DEG;
@@ -96,38 +100,41 @@ bool cascade_at(double target_deg) {
 // ---------------------------------------------------------------------------
 // The one place that decides which motors a cascade command is allowed to use.
 //
-// Raising: all four, so the ratcheted LCascade adds its torque to the lift.
-// Lowering: the three un-ratcheted motors only. Driving LCascade the other way
-// would slip its ratchet and spin the ACTIVE TOGGLER instead -- the toggler
-// would run every time the lift came down.
+// Raising: the three plus LCascade, so the ratcheted motor adds its torque.
+// Lowering: the three only. Driving LCascade the other way would slip its
+// ratchet and spin the ACTIVE TOGGLER instead -- the toggler would run every
+// time the lift came down.
 // ---------------------------------------------------------------------------
 void cascade_drive(double volts) {
   if (fabs(volts) < 0.05) { cascade_hold(); return; }
 
   bool lifting = (volts * CASCADE_UP_VOLT_SIGN) > 0;
+  CascadeLift.spin(fwd, volts, volt);
   if (lifting) {
-    CascadeLift.spin(fwd, volts, volt);
+    LCascade.spin(fwd, volts, volt);
   } else {
-    CascadeLower.spin(fwd, volts, volt);
     // Coast, not hold: the lift is descending through this gearbox, so leave
     // it free rather than braked against the motion.
-    RatchetCascade.stop(coast);
+    LCascade.stop(coast);
   }
 }
 
-void cascade_hold() { CascadeLift.stop(hold); }
+void cascade_hold() {
+  CascadeLift.stop(hold);
+  LCascade.stop(hold);
+}
 
 // Spin the active toggler. Forward slips the ratchet, so none of this reaches
 // the lift; the other three motors brake-hold so the cascade cannot sag while
 // the toggler runs.
 void cascade_run_toggler(double volts) {
-  CascadeLower.stop(hold);
-  RatchetCascade.spin(fwd, fabs(volts), volt);
+  CascadeLift.stop(hold);
+  LCascade.spin(fwd, fabs(volts), volt);
 }
 
 void cascade_stop_toggler() {
-  RatchetCascade.stop(coast);
-  CascadeLower.stop(hold);
+  LCascade.stop(coast);
+  CascadeLift.stop(hold);
 }
 
 void cascade_pid(double target_deg, float max_voltage, float timeout_ms,
@@ -151,6 +158,7 @@ void cascade_pid(double target_deg, float max_voltage, float timeout_ms,
   // Done: stop commanding the motors entirely so the built-in motor controls
   // (and the driver loop) own the lift again.
   CascadeLift.stop(end_mode);
+  LCascade.stop(end_mode);
 }
 
 // ===========================================================================

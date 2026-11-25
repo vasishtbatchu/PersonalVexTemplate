@@ -41,21 +41,18 @@ extern motor_group DriveL, DriveR;
 
 // Manipulators
 extern motor Intake;
-extern motor LCascade, L2Cascade, RCascade, RMiniCascade;
-extern motor_group CascadeLift;   // all four -- only safe to drive UPWARDS
+
+// LCascade is the ratcheted cascade motor and is deliberately NOT part of the
+// CascadeLift group -- it is driven on its own. Reverse helps lift; forward
+// slips the ratchet and spins the active toggler instead.
+extern motor LCascade;
+
+// The three un-ratcheted cascade motors. Safe to drive in either direction,
+// and the only motors the lowering path uses.
+extern motor L2Cascade, RCascade, RMiniCascade;
+extern motor_group CascadeLift;
+
 extern motor BackToggle;
-
-// The cascade motor geared through the one-way ratchet (LCascade). Reverse
-// helps lift; forward slips the ratchet and spins the active toggler instead.
-extern motor& RatchetCascade;
-
-// The three cascade motors with no ratchet -- safe to drive in either
-// direction, and therefore what the lowering path uses.
-extern motor_group CascadeLower;
-
-// Which motor's encoder reports lift position. Never the ratchet motor: its
-// encoder stops tracking the lift the moment the ratchet slips.
-extern motor& CascadePosition;
 
 // Sensors
 extern inertial Inertial;

@@ -36,16 +36,18 @@ extern double LIFT_CARRY_DEG;  // raised to carry and reorient
 double cascade_position_deg();
 
 // Voltage sign that raises the cascade (negative on this robot) -- the same
-// direction the ratchet on LCascade bites in.
-extern const double CASCADE_UP_VOLT_SIGN;
+// direction the ratchet on LCascade bites in. Flipping it here flips the
+// driver controls and cascade_pid() together.
+extern double CASCADE_UP_VOLT_SIGN;
 
 // Volts used to spin the active toggler through the slipping ratchet.
 extern double CASCADE_TOGGLER_VOLT;
 
 // ---------------------------------------------------------------------------
 // Drive the cascade at `volts`, choosing the motors for you:
-//   raising  -> all four, so the ratcheted LCascade adds its torque
-//   lowering -> the three un-ratcheted motors only
+//   raising  -> the CascadeLift group plus LCascade, so the ratcheted motor
+//               adds its torque
+//   lowering -> the CascadeLift group only (LCascade coasts)
 //
 // ALWAYS use this rather than CascadeLift.spin() for a movement that might go
 // downwards. Driving LCascade in the lowering direction slips its ratchet and

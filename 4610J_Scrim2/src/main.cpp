@@ -24,6 +24,7 @@ void pre_auton(void) {
   // Lift zero is wherever it sits at power-on, so start the match with the
   // cascade fully retracted.
   CascadeLift.resetPosition();
+  LCascade.resetPosition();   // standalone: not part of the group
 
   waitUntil(!Inertial.isCalibrating());
   Controller1.Screen.clearScreen();

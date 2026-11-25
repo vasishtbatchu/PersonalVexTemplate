@@ -39,30 +39,24 @@ motor RCascade = motor(PORT20, ratio18_1, true);
 motor BackToggle = motor(PORT21, ratio18_1, true);
 
 
-motor_group CascadeLift = motor_group(LCascade, L2Cascade, RCascade, RMiniCascade);
-
 // ---------------------------------------------------------------------------
-// Ratchet on the cascade.
+// Cascade motors.
 //
 // LCascade drives through a one-way ratchet shared with the active toggler:
 //   * spun REVERSE (negative volts) it bites and helps RAISE the cascade
 //   * spun FORWARD (positive volts) the ratchet slips and it spins the
 //     ACTIVE TOGGLER instead, doing nothing for the lift
 //
-// So it is used when lifting, never when lowering -- driving it in the
-// lowering direction would silently spin the toggler. CascadeLower is the
-// three motors that are safe to drive in BOTH directions, and is what the
-// lowering path uses.
+// So LCascade is deliberately kept OUT of the CascadeLift group and driven on
+// its own. CascadeLift is the three motors that are safe to drive in either
+// direction; the lowering path uses only those, because driving LCascade
+// downwards would silently spin the toggler.
 //
-// If the ratchet is on a different motor, change these two lines together:
-// point RatchetCascade at it and drop it out of CascadeLower.
+// Keeping it out of the group also keeps lift POSITION honest: once the
+// ratchet slips, LCascade's encoder no longer tracks the lift, so it must
+// not be folded into the group average that cascade_position_deg() reads.
 // ---------------------------------------------------------------------------
-motor& RatchetCascade = LCascade;
-motor_group CascadeLower = motor_group(L2Cascade, RCascade, RMiniCascade);
-
-// Encoder read for lift position. It must NOT be the ratchet motor: once that
-// one slips, its encoder no longer tracks the lift at all.
-motor& CascadePosition = L2Cascade;
+motor_group CascadeLift = motor_group(L2Cascade, RCascade, RMiniCascade);
 
 // Wall-facing lidars
 distance FrontDistance = distance(PORT20);
