@@ -317,10 +317,8 @@ struct DevRow { const char* name; DevType type; void* ptr; };
 
 static DevRow DEVICES[] = {
   {"LF drive",     DEV_MOTOR,      &LF},
-  {"LC drive",     DEV_MOTOR,      &LC},
   {"LB drive",     DEV_MOTOR,      &LB},
   {"RF drive",     DEV_MOTOR,      &RF},
-  {"RC drive",     DEV_MOTOR,      &RC},
   {"RB drive",     DEV_MOTOR,      &RB},
   {"Intake",       DEV_MOTOR,      &Intake},
   {"LCascade",     DEV_MOTOR,      &LCascade},
@@ -506,14 +504,14 @@ static void draw_system_tab() {
 
   Brain.Screen.setPenColor(vex::color::white);
   Brain.Screen.printAt(8, 186, false, "Drive temps (F):");
-  motor* drives[6] = {&LF, &LC, &LB, &RF, &RC, &RB};
-  const char* names[6] = {"LF", "LC", "LB", "RF", "RC", "RB"};
-  for (int i = 0; i < 6; i++) {
-    int x = 8 + i * 78;
+  motor* drives[4] = {&LF, &LB, &RF, &RB};
+  const char* names[4] = {"LF", "LB", "RF", "RB"};
+  for (int i = 0; i < 4; i++) {
+    int x = 8 + i * 117;
     double t = drives[i]->temperature(fahrenheit);
     Brain.Screen.setFillColor(temp_color(t));
     Brain.Screen.setPenColor(vex::color::white);
-    Brain.Screen.drawRectangle(x, 194, 72, 36);
+    Brain.Screen.drawRectangle(x, 194, 110, 36);
     Brain.Screen.printAt(x + 6, 216, false, "%s %3.0f", names[i], t);
   }
 }

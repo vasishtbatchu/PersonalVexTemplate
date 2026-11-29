@@ -13,24 +13,18 @@ controller controller_1 = controller(primary);
 // ---------------------------------------------------------------------------
 // Drivetrain. Ports, cartridges and reversals copied from 4610J_WPI.
 //
-// !! PORT CONFLICT carried over from 4610J_WPI: LC and RC are BOTH on PORT7.
-// !! Two motors cannot share a port, so one side is missing a motor until
-// !! this is fixed. Set the real port for one of them.
-//
-// RW reads drive distance from the FIRST motor in each group, so the 6:1 motor
-// LF / RF goes first. LC / RC are the 18:1 (5.5W) motors; RW only sends them
-// voltage, so their different cartridge does not matter here.
+// Two 6:1 motors per side (the LC / RC middle motors are off the robot).
+// RW reads drive distance from the FIRST motor in each group (LF / RF), and
+// wheel_distance_in below is set for that 6:1 gearing.
 // Check: driveChassis(6, 6) must roll the robot FORWARD.
 // ---------------------------------------------------------------------------
 motor LF = motor(PORT14, ratio6_1,  true);
-motor LC = motor(PORT7,  ratio18_1, true);
 motor LB = motor(PORT12, ratio6_1,  true);
-motor_group left_chassis = motor_group(LF, LC, LB);
+motor_group left_chassis = motor_group(LF, LB);
 
 motor RF = motor(PORT17, ratio6_1,  false);
-motor RC = motor(PORT7,  ratio18_1, false);   // !! same port as LC, see above
 motor RB = motor(PORT19, ratio6_1,  false);
-motor_group right_chassis = motor_group(RF, RC, RB);
+motor_group right_chassis = motor_group(RF, RB);
 
 inertial inertial_sensor = inertial(PORT15);
 

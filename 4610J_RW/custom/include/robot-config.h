@@ -21,11 +21,10 @@ extern brain Brain;
 // ---------------------------------------------------------------------------
 extern controller controller_1;
 
-// Drive: LF/LB are 11W (6:1), LC is the 5.5W (18:1); same on the right.
-// RW reads drive distance from the FIRST motor in each group, so LF / RF are
-// listed first and wheel_distance_in is set for their 6:1 gearing.
-extern motor LF, LC, LB;
-extern motor RF, RC, RB;
+// Drive: two 11W (6:1) motors per side. RW reads drive distance from the
+// FIRST motor in each group (LF / RF); wheel_distance_in is set for 6:1.
+extern motor LF, LB;
+extern motor RF, RB;
 extern motor_group left_chassis;
 extern motor_group right_chassis;
 
