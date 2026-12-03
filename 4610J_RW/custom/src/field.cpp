@@ -42,6 +42,12 @@ void waitUntilNear(double x, double y, double radius_in) {
   ::waitUntilNear(toRwX(x), toRwY(y), radius_in);
 }
 
+double angleTo(double x, double y, int dir) {
+  double h = atan2(toRwX(x) - x_pos, toRwY(y) - y_pos) * 180.0 / M_PI;
+  if (dir < 0) h += 180.0;
+  return normalizeTarget(h);
+}
+
 Path pathFromPoints(const std::vector<Waypoint>& waypoints) {
   std::vector<Waypoint> shifted;
   shifted.reserve(waypoints.size());

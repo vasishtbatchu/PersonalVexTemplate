@@ -61,6 +61,11 @@ void boomerang(double x, double y, int dir, double a, double dlead,
                bool overturn = false);
 void waitUntilNear(double x, double y, double radius_in);
 
+// Heading that points the robot's front (dir 1) or back (dir -1) at (x, y),
+// within 180 deg of the current heading. RW has no swingToPoint, so a swing
+// to a point is:  swing(field::angleTo(x, y, 1), 1, 1000);
+double angleTo(double x, double y, int dir = 1);
+
 // Path built from our-frame waypoints, ready for followPath() /
 // followPathRamsete(). Waypoint speed fractions pass through unchanged.
 Path pathFromPoints(const std::vector<Waypoint>& waypoints);
