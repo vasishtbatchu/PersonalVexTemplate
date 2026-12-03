@@ -27,8 +27,7 @@ int Macro::trampoline(void* self) {
 void Macro::run() {
   if (running_) return;
   if (task_ != nullptr) {
-    task_->stop();
-    delete task_;
+    delete task_;   // already finished: don't stop(), its slot may be reused
     task_ = nullptr;
   }
   running_ = true;
@@ -37,7 +36,7 @@ void Macro::run() {
 
 void Macro::cancel() {
   if (task_ != nullptr) {
-    task_->stop();
+    if (running_) task_->stop();
     delete task_;
     task_ = nullptr;
   }
@@ -115,8 +114,8 @@ void cascade_reset() {
 // starti and reset on a sign change, settled after settle_time inside
 // settle_error, or done at timeout. Written out here because RW has its own
 // class called PID.
-void cascade_pid(double target_deg, double max_voltage, double timeout_ms,
-                 double settle_error, double settle_time, vex::brakeType end_mode) {
+void cascade_pid_wait(double target_deg, double max_voltage, double timeout_ms,
+                      double settle_error, double settle_time, vex::brakeType end_mode) {
   target_deg = clamp_d(LIFT_SIGN * target_deg, CASCADE_MIN_DEG, CASCADE_MAX_DEG);
 
   double accumulated = 0, previous = 0;
@@ -145,6 +144,53 @@ void cascade_pid(double target_deg, double max_voltage, double timeout_ms,
   CascadeLift.stop(end_mode);
   LCascade.stop(end_mode);
 }
+
+// ---------------------------------------------------------------------------
+// Background cascade_pid(): one lift task at a time.
+// ---------------------------------------------------------------------------
+struct LiftCommand {
+  double target, max_voltage, timeout_ms, settle_error, settle_time;
+  vex::brakeType end_mode;
+};
+static LiftCommand liftCommand;
+static vex::task* liftTask = nullptr;
+static volatile bool liftBusy = false;
+
+static int lift_task_fn() {
+  LiftCommand c = liftCommand;
+  cascade_pid_wait(c.target, c.max_voltage, c.timeout_ms, c.settle_error,
+                   c.settle_time, c.end_mode);
+  liftBusy = false;
+  return 0;
+}
+
+void cascade_cancel() {
+  if (liftTask != nullptr) {
+    if (liftBusy) liftTask->stop();   // never stop a finished task
+    delete liftTask;
+    liftTask = nullptr;
+  }
+  liftBusy = false;
+}
+
+void cascade_pid(double target_deg, double max_voltage, double timeout_ms,
+                 double settle_error, double settle_time, vex::brakeType end_mode) {
+  cascade_cancel();
+  liftCommand.target = target_deg;
+  liftCommand.max_voltage = max_voltage;
+  liftCommand.timeout_ms = timeout_ms;
+  liftCommand.settle_error = settle_error;
+  liftCommand.settle_time = settle_time;
+  liftCommand.end_mode = end_mode;
+  liftBusy = true;
+  liftTask = new vex::task(lift_task_fn);
+}
+
+void cascade_wait() {
+  while (liftBusy) vex::task::sleep(10);
+}
+
+bool cascade_busy() { return liftBusy; }
 
 // ===========================================================================
 // B. Manipulation state machine

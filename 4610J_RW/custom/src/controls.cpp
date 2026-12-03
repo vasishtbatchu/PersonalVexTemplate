@@ -4,7 +4,7 @@
 // Bindings (unchanged from 4610J_WPI):
 //   Sticks  split arcade: left stick forward/back, right stick turn
 //   R2      matchloading     R1  release      A  field pickup
-//   B       idle             Y   open claw
+//   B       idle             Y   open claw      (each fires once per press)
 //   L1      hold: raise lift          L2  hold: lower (LIFT_LOWER_SCALE)
 //   L1+L2   hold: spin the active toggler (ratchet slips, lift holds)
 //           neither -> lift brake-holds
@@ -48,6 +48,7 @@ void drive_control_step() {
 // ---------------------------------------------------------------------------
 static int manip_control_task() {
   bool prevMacroBtn = false;
+  bool prevR2 = false, prevR1 = false, prevA = false, prevB = false, prevY = false;
 
   while (true) {
     bool raise = controller_1.ButtonL1.pressing();
@@ -68,19 +69,28 @@ static int manip_control_task() {
       }
     }
 
-    // Manipulation states (hold to select)
-    if (controller_1.ButtonR2.pressing())      manip.set(ManipState::MATCHLOADING);
-    else if (controller_1.ButtonR1.pressing()) manip.set(ManipState::RELEASE);
-    else if (controller_1.ButtonA.pressing())  manip.set(ManipState::FIELD_PICKUP);
-    else if (controller_1.ButtonB.pressing())  manip.set(ManipState::IDLE);
-    else if (controller_1.ButtonY.pressing())  manip.set(ManipState::OPEN);
+    // Manipulation states. manip.set() runs in the background now, so each
+    // button fires once per press (not every loop while held). A different
+    // button stops whatever the last one started.
+    bool r2 = controller_1.ButtonR2.pressing(), r1 = controller_1.ButtonR1.pressing();
+    bool a = controller_1.ButtonA.pressing(), b = controller_1.ButtonB.pressing();
+    bool y = controller_1.ButtonY.pressing();
+    if (r2 && !prevR2)     manip.set(ManipState::MATCHLOADING);
+    else if (r1 && !prevR1) manip.set(ManipState::RELEASE);
+    else if (a && !prevA)   manip.set(ManipState::FIELD_PICKUP);
+    else if (b && !prevB)   manip.set(ManipState::IDLE);
+    else if (y && !prevY)   manip.set(ManipState::OPEN);
+    prevR2 = r2; prevR1 = r1; prevA = a; prevB = b; prevY = y;
 
     // Lift -- cascade_drive() picks the motors so LCascade only ever drives
-    // in the direction its ratchet bites.
+    // in the direction its ratchet bites. L1/L2 take over from a background
+    // cascade_pid(); with neither pressed the lift is left to it until it
+    // finishes, then brake-holds.
+    if (raise || lower)  cascade_cancel();
     if (raise && lower)  cascade_run_toggler(CASCADE_TOGGLER_VOLT);
     else if (raise)      cascade_drive(CASCADE_UP_VOLT_SIGN * LIFT_MANUAL_VOLT);
     else if (lower)      cascade_drive(-CASCADE_UP_VOLT_SIGN * LIFT_MANUAL_VOLT * LIFT_LOWER_SCALE);
-    else                 cascade_hold();
+    else if (!cascade_busy()) cascade_hold();
 
     vex::task::sleep(20);
   }

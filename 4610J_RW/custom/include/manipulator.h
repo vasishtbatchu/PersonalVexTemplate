@@ -1,13 +1,26 @@
 // ============================================================================
 // custom/include/manipulator.h -- cascade lift + manipulation state machine.
-// Ported from 4610J_WPI. Nothing here runs the lift in the background, so the
-// normal VEX motor commands work at any time:
+// Ported from 4610J_WPI.
+//
+// BACKGROUND BY DEFAULT: cascade_pid() and manip.set() start their work in a
+// background task and return straight away, so an auton keeps driving while
+// the lift moves or the claw cycles:
+//
+//     cascade_pid(300);                 // lift starts moving...
+//     driveTo(24, 1500);                // ...while the robot drives
+//     manip.set(ManipState::OPEN);      // claw/intake, also in the background
+//
+// To wait for one before the next step:
+//
+//     cascade_pid(300);  cascade_wait();          // or cascade_pid_wait(300)
+//     manip.set(ManipState::FIELD_PICKUP);  manip.wait();
+//
+// Starting a new cascade_pid() cancels the one still running; the same goes
+// for manip.set() with a different state. Nothing holds the lift once a move
+// finishes, so the normal VEX motor commands still work:
 //
 //     CascadeLift.spin(fwd, 8, volt);
 //     CascadeLift.stop(hold);
-//
-// For a closed-loop move call cascade_pid(): it drives to a target, stops the
-// motors and returns.
 // ============================================================================
 #pragma once
 
@@ -19,23 +32,65 @@
 // ===========================================================================
 
 // Bind an action to each state once, then set() states from anywhere (driver
-// loop, autons, macros). The action runs every time the state is entered.
+// loop, autons, macros). The action runs in a background task every time the
+// state is entered.
+//
+// Do not call set() on the same machine from INSIDE one of its own actions:
+// set() stops the running action first, which would stop the caller.
 template <typename StateEnum>
 class StateMachine {
  public:
   void onEnter(StateEnum s, std::function<void()> action) { actions_[s] = action; }
 
+  // Start the state's action in the background and return at once.
+  // Selecting the state whose action is still running does nothing;
+  // selecting a different state stops the running action first.
   void set(StateEnum s) {
+    if (running_ && s == current_) return;
+    stop();
     current_ = s;
     typename std::map<StateEnum, std::function<void()> >::iterator it = actions_.find(s);
-    if (it != actions_.end() && it->second) it->second();
+    if (it == actions_.end() || !it->second) return;
+    pending_ = it->second;
+    running_ = true;
+    task_ = new vex::task(trampoline, this);
+  }
+
+  // Same as set(), but returns only once the action has finished.
+  void setAndWait(StateEnum s) { set(s); wait(); }
+
+  // Block until the running action (if any) finishes.
+  void wait() const { while (running_) vex::task::sleep(10); }
+
+  // True while an action is still running.
+  bool busy() const { return running_; }
+
+  // Stop the running action where it is (leaves the hardware as-is).
+  void stop() {
+    if (task_ != nullptr) {
+      if (running_) task_->stop();   // never stop a finished task: its slot
+      delete task_;                  // may already belong to another task
+      task_ = nullptr;
+    }
+    running_ = false;
   }
 
   StateEnum get() const { return current_; }
   bool is(StateEnum s) const { return current_ == s; }
 
  private:
+  static int trampoline(void* self) {
+    StateMachine* m = (StateMachine*)self;
+    std::function<void()> action = m->pending_;
+    action();
+    m->running_ = false;
+    return 0;
+  }
+
   std::map<StateEnum, std::function<void()> > actions_;
+  std::function<void()> pending_;
+  vex::task* task_ = nullptr;
+  volatile bool running_ = false;
   StateEnum current_ = StateEnum();
 };
 
@@ -123,15 +178,35 @@ void cascade_stop_toggler();
 // Zero the lift encoders (pre-auton: lift fully retracted).
 void cascade_reset();
 
-// Blocking PID move to an absolute position. Returns once settled within
-// settle_error for settle_time ms, or after timeout_ms, then stops the motors
-// with end_mode. No task is left holding position.
+// Closed-loop move to an absolute position, IN THE BACKGROUND: starts the
+// move and returns at once. Cancels any cascade_pid() still running. The move
+// ends once settled within settle_error for settle_time ms, or after
+// timeout_ms, then stops the motors with end_mode. Nothing holds position
+// afterwards.
 void cascade_pid(double target_deg,
                  double max_voltage  = 11,
                  double timeout_ms   = 3000,
                  double settle_error = 15,
                  double settle_time  = 100,
                  vex::brakeType end_mode = vex::hold);
+
+// Same move, but returns only once it has finished.
+void cascade_pid_wait(double target_deg,
+                      double max_voltage  = 11,
+                      double timeout_ms   = 3000,
+                      double settle_error = 15,
+                      double settle_time  = 100,
+                      vex::brakeType end_mode = vex::hold);
+
+// Block until the background cascade_pid() finishes.
+void cascade_wait();
+
+// True while a background cascade_pid() is running.
+bool cascade_busy();
+
+// Stop a background cascade_pid() where it is (motors keep their last
+// command; the driver loop or the next call takes over).
+void cascade_cancel();
 
 // ===========================================================================
 // B. Manipulation state machine
