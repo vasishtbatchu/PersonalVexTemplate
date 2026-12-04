@@ -84,8 +84,8 @@ const DEFAULT_CFG = {
   up: "+Z", yaw: 0, cx: 0, cy: 0, units: "auto",
   lidar: { front: [0, 6], left: [-6.32025, 5.1484375], right: [4.921875, -2.75], back: [4.5, -3.625] },
 };
-let cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));
-try { const c = JSON.parse(localStorage.getItem("rs.cfg") || "null"); if (c) cfg = { ...cfg, ...c }; } catch (e) {}
+let cfg = JSON.parse(JSON.stringify(DEFAULT_CFG)), hadLocalCfg = false;
+try { const c = JSON.parse(localStorage.getItem("rs.cfg") || "null"); if (c) { cfg = { ...cfg, ...c }; hadLocalCfg = true; } } catch (e) {}
 
 function exampleRoutine() {
   return {
@@ -401,7 +401,7 @@ ctlTop.addEventListener("change", () => dirty = true); ctl3.addEventListener("ch
 function resize() {
   const w = view.clientWidth, h = view.clientHeight; if (!w || !h) return;
   renderer.setSize(w, h, false);
-  const asp = w / h, half = 80;
+  const asp = w / h, half = 82;
   if (asp >= 1) { camTop.left = -half * asp; camTop.right = half * asp; camTop.top = half; camTop.bottom = -half; }
   else { camTop.left = -half; camTop.right = half; camTop.top = half / asp; camTop.bottom = -half / asp; }
   camTop.updateProjectionMatrix(); camP.aspect = asp; camP.updateProjectionMatrix(); dirty = true;
@@ -410,64 +410,111 @@ new ResizeObserver(resize).observe(view);
 
 const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, metalness: 0.05, ...o });
 const MB = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
-const MAT = { yellow: M(0xe8c33a), red: M(0xc8322c), blue: M(0x2f6ad0), black: M(0x24272b), white: M(0xeef0f2), grey: M(0x5a6068), wall: M(0xb8bec4, { transparent: true, opacity: 0.55 }), tape: MB(0xe9ecef), tapeR: MB(0xd8433b), tapeB: MB(0x3b78e0) };
+const MAT = { yellow: M(0xf0d64a, { roughness: 0.55 }), red: M(0xc62a26, { roughness: 0.55 }), blue: M(0x2f8ee0, { roughness: 0.55 }), black: M(0x1e2023, { roughness: 0.6 }), hole: MB(0x0b0c0d), white: M(0xf2f3f5, { roughness: 0.5 }), grey: M(0x55595f), wall: M(0xdfe2e5, { roughness: 0.45, metalness: 0.25, transparent: true, opacity: 0.88 }), rail: M(0x9aa0a7, { metalness: 0.4, roughness: 0.4 }), tape: MB(0xc9cbe0), tapeR: MB(0xd33a33), tapeB: MB(0x2f8ee0) };
 
 const fieldStatic = new THREE.Group(), fieldObjs = new THREE.Group(), fieldPivot = new THREE.Group();
 scene.add(fieldStatic, fieldPivot); fieldPivot.position.set(72, 72, 0); fieldPivot.add(fieldObjs); fieldObjs.position.set(-72, -72, 0);
-function buildStatic() {
+function floorTexture() {
+  // foam tiles: two greys like the real field (jerryio's TileColor66_71), interlocking seams, light grain
+  const N = 2048, px = N / 144, c = document.createElement("canvas"); c.width = c.height = N;
+  const ctx = c.getContext("2d");
+  let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(23.8, 23.8), MB((i + j) % 2 ? 0x34373c : 0x3b3e44));
-    m.position.set(12 + i * 24, 12 + j * 24, 0); fieldStatic.add(m);
+    ctx.fillStyle = (i + j) % 2 ? "#383838" : "#3e3e3e"; ctx.fillRect(i * 24 * px, j * 24 * px, 24 * px, 24 * px);
   }
-  const under = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), MB(0x2a2d31)); under.position.set(72, 72, -0.05); fieldStatic.add(under);
+  for (let k = 0; k < 26000; k++) { ctx.fillStyle = `rgba(${rnd() < 0.5 ? "0,0,0" : "255,255,255"},${0.025 + rnd() * 0.03})`; ctx.fillRect(rnd() * N, rnd() * N, 2, 2); }
+  ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = 2;
+  for (let i = 1; i < 6; i++) {
+    const p = i * 24 * px; ctx.beginPath();
+    for (let t = 0; t < N; t += 3 * px) { const o = (Math.floor(t / (3 * px)) % 2 ? 1 : -1) * 0.35 * px; ctx.moveTo(p + o, t); ctx.lineTo(p + o, t + 3 * px); ctx.moveTo(t, p + o); ctx.lineTo(t + 3 * px, p + o); }
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding; tex.anisotropy = 4; return tex;
+}
+function buildStatic() {
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(144, 144), new THREE.MeshBasicMaterial({ map: floorTexture() }));
+  floor.position.set(72, 72, 0); fieldStatic.add(floor);
+  const under = new THREE.Mesh(new THREE.PlaneGeometry(156, 156), MB(0x1f2124)); under.position.set(72, 72, -0.05); fieldStatic.add(under);
+  // perimeter: aluminium rails with a darker cap and posts every 24"
   const walls = [[72, -1.25, 149, 2.5], [72, 145.25, 149, 2.5], [-1.25, 72, 2.5, 144], [145.25, 72, 2.5, 144]];
-  walls.forEach(w => { const m = new THREE.Mesh(new THREE.BoxGeometry(w[2], w[3], 12), MAT.wall); m.position.set(w[0], w[1], 6); fieldStatic.add(m); });
+  walls.forEach(w => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w[2], w[3], 11.5), MAT.wall); m.position.set(w[0], w[1], 5.75); fieldStatic.add(m);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(w[2], w[3], 0.6), MAT.rail); cap.position.set(w[0], w[1], 11.8); fieldStatic.add(cap);
+  });
+  for (let k = 0; k <= 6; k++) [[k * 24, -1.25], [k * 24, 145.25], [-1.25, k * 24], [145.25, k * 24]].forEach(p => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(2.7, 2.7, 12.2), MAT.rail); post.position.set(p[0], p[1], 6.1); fieldStatic.add(post);
+  });
+  // alliance goals hanging outside the side walls (red left, blue right)
+  [[-1, 132, "r"], [-1, 12, "r"], [145, 132, "b"], [145, 12, "b"]].forEach(([x, y, c]) => {
+    const o = new THREE.Group(); o.position.set(x, y, 0); fieldStatic.add(o);
+    const s = x < 72 ? -1 : 1, mat = c === "r" ? MAT.red : MAT.blue;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.6, 7, 9), mat); back.position.set(s * 5.5, 0, 4.5); o.add(back);
+    [-3.3, 3.3].forEach(dy => { const side = new THREE.Mesh(new THREE.BoxGeometry(5, 0.5, 9), mat); side.position.set(s * 3, dy * (1 - 0.15), 4.5); o.add(side); });
+  });
   [[0, 0], [144, 0], [0, 144], [144, 144]].forEach((p, k) => {
     const s = makeLabel(k === 0 ? "(0,0)" : k === 3 ? "(144,144)" : "", "#9aa3ad", 26); if (!s) return;
-    s.position.set(p[0] + (p[0] ? -7 : 7), p[1] + (p[1] ? 4 : -4), 0.5); fieldStatic.add(s);
+    s.position.set(p[0] + (p[0] ? -7 : 7), p[1] + (p[1] ? 5.5 : -5.5), 13); fieldStatic.add(s);
   });
-  const n = makeLabel("N 0°", "#cfd4d9", 30); n.position.set(72, 151, 0.5); fieldStatic.add(n);
+  const n = makeLabel("N 0°", "#cfd4d9", 30); n.position.set(72, 152, 0.5); fieldStatic.add(n);
 }
 function strip(x0, y0, x1, y1, w, mat, z = 0.06) {
   const L = Math.hypot(x1 - x0, y1 - y0), m = new THREE.Mesh(new THREE.PlaneGeometry(L, w), mat);
   m.position.set((x0 + x1) / 2, (y0 + y1) / 2, z); m.rotation.z = Math.atan2(y1 - y0, x1 - x0); return m;
 }
+function goalMesh(color, withPin) {
+  // octagonal goal base with four feet, a hole for the pin, and (match neutral goals) a seated yellow pin
+  const o = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(2.55, 2.85, 3.2, 8), color); body.rotation.x = Math.PI / 2; body.rotation.y = Math.PI / 8; body.position.z = 1.6; o.add(body);
+  for (let k = 0; k < 4; k++) { const f = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.5), color); const a = k * Math.PI / 2; f.position.set(Math.cos(a) * 2.75, Math.sin(a) * 2.75, 0.25); f.rotation.z = a; o.add(f); }
+  const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 3.25, 20), MAT.hole); hole.rotation.x = Math.PI / 2; hole.position.z = 1.62; o.add(hole);
+  if (withPin) { const p = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.55, 6.5, 6), MAT.yellow); p.rotation.x = Math.PI / 2; p.position.z = 3.6; o.add(p); }
+  return o;
+}
+function cupMesh(a, b, pin, rim) {
+  const o = new THREE.Group();
+  const h1 = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.55, 2.2, 24, 1, false, 0, Math.PI), a);
+  const h2 = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.55, 2.2, 24, 1, false, Math.PI, Math.PI), b);
+  [h1, h2].forEach(m => { m.rotation.x = Math.PI / 2; m.position.z = 1.1; o.add(m); });
+  if (rim) { const r = new THREE.Mesh(new THREE.TorusGeometry(1.62, 0.16, 8, 32), MAT.white); r.position.z = 2.2; o.add(r); }
+  if (pin) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 4.6, 6), MAT.yellow); p.rotation.x = Math.PI / 2; p.position.z = 2.3; o.add(p); }
+  return o;
+}
+function crossMesh() {
+  // pin cross: half white / half dark hub, four yellow arms ending in red (S, W) or blue (N, E) cones
+  const o = new THREE.Group();
+  o.add(cupMesh(MAT.white, MAT.grey, false, false)); o.children[0].scale.set(1, 1, 1);
+  [[0, 1, MAT.blue], [1, 0, MAT.blue], [0, -1, MAT.red], [-1, 0, MAT.red]].forEach(a => {
+    const arm = new THREE.Group(); arm.rotation.z = Math.atan2(a[1], a[0]) - Math.PI / 2;
+    const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 1.05, 3.4, 6), MAT.yellow); mid.position.set(0, 3.3, 1.2); arm.add(mid);
+    const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.25, 3.1, 20), a[2]); tip.position.set(0, 6.5, 1.25); arm.add(tip);
+    o.add(arm);
+  });
+  return o;
+}
 function buildField(mode) {
   while (fieldObjs.children.length) fieldObjs.remove(fieldObjs.children[0]);
-  const g = fieldObjs;
+  const g = fieldObjs, TW = 0.85;
   // tape: diamond + diagonals to the diamond's edge midpoints (doubled on the pin-cross diagonal)
   const dia = [[72, 96], [96, 72], [72, 48], [48, 72], [72, 96]];
-  for (let i = 0; i < 4; i++) g.add(strip(dia[i][0], dia[i][1], dia[i + 1][0], dia[i + 1][1], 0.9, MAT.tape));
-  const off = 1.3 / Math.SQRT2;
-  [[11.5, 132.5, 60, 84], [84, 60, 132.5, 11.5]].forEach(l => { g.add(strip(l[0] - off, l[1] - off, l[2] - off, l[3] - off, 0.8, MAT.tape)); g.add(strip(l[0] + off, l[1] + off, l[2] + off, l[3] + off, 0.8, MAT.tape)); });
-  [[11.5, 11.5, 60, 60], [84, 84, 132.5, 132.5]].forEach(l => g.add(strip(l[0], l[1], l[2], l[3], 0.9, MAT.tape)));
+  for (let i = 0; i < 4; i++) g.add(strip(dia[i][0], dia[i][1], dia[i + 1][0], dia[i + 1][1], TW, MAT.tape));
+  const off = 1.2 / Math.SQRT2;
+  [[11.6, 132.4, 60, 84], [84, 60, 132.4, 11.6]].forEach(l => { g.add(strip(l[0] - off, l[1] - off, l[2] - off, l[3] - off, TW, MAT.tape)); g.add(strip(l[0] + off, l[1] + off, l[2] + off, l[3] + off, TW, MAT.tape)); });
+  [[11.6, 11.6, 60, 60], [84, 84, 132.4, 132.4]].forEach(l => g.add(strip(l[0], l[1], l[2], l[3], TW, MAT.tape)));
   baseLayout(mode).forEach(e => {
     if (e.t === "zone") {
       const mat = e.c === "r" ? MAT.tapeR : MAT.tapeB, inner = e.x0 === 0 ? e.x1 : e.x0, yIn = e.y0 === 0 ? e.y1 : e.y0;
-      g.add(strip(inner, e.y0, inner, e.y1, 1, mat, 0.08)); g.add(strip(e.x0, yIn, e.x1, yIn, 1, mat, 0.08)); return;
+      g.add(strip(inner, e.y0, inner, e.y1, 0.7, mat, 0.08)); g.add(strip(e.x0, yIn, e.x1, yIn, 0.7, mat, 0.08)); return;
     }
-    const o = new THREE.Group(); o.position.set(e.x, e.y, 0); g.add(o);
-    if (e.t === "goal") {
-      const col = e.c === "r" ? MAT.red : e.c === "b" ? MAT.blue : MAT.black;
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 4, 8), col); body.rotation.x = Math.PI / 2; body.position.z = 2; o.add(body);
-      if (e.c === "n") { const p = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.35, 7, 6), MAT.yellow); p.rotation.x = Math.PI / 2; p.position.z = 3.5; o.add(p); }
-      else { const hole = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 4.1, 16), MAT.black); hole.rotation.x = Math.PI / 2; hole.position.z = 2.05; o.add(hole); }
-    } else if (e.t === "cross") {
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 3.2, 16), MAT.white); hub.rotation.x = Math.PI / 2; hub.position.z = 2.2; o.add(hub);
-      [[0, 1, MAT.blue], [1, 0, MAT.blue], [0, -1, MAT.red], [-1, 0, MAT.red]].forEach(a => {
-        const arm = new THREE.Group(); arm.rotation.z = Math.atan2(a[1], a[0]) - Math.PI / 2;
-        const mid = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 3.4, 6), MAT.yellow); mid.position.set(0, 3.6, 2.2); arm.add(mid);
-        const tip = new THREE.Mesh(new THREE.ConeGeometry(1.4, 3.4, 16), a[2]); tip.position.set(0, 6.6, 2.2); arm.add(tip);
-        o.add(arm);
-      });
-    } else if (e.t === "cup") {
-      const a = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.6, 24, 1, false, 0, Math.PI), e.c === "rb" ? MAT.red : MAT.white);
-      const b = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 2.6, 24, 1, false, Math.PI, Math.PI), e.c === "rb" ? MAT.blue : MAT.grey);
-      [a, b].forEach(m => { m.rotation.x = Math.PI / 2; m.position.z = 1.3; o.add(m); });
-      if (e.pin) { const p = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 5.5, 6), MAT.yellow); p.rotation.x = Math.PI / 2; p.position.z = 2.75; o.add(p); }
-    } else if (e.t === "loader") {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(26, 2.6, 3), MAT.yellow); m.position.z = 1.5; o.rotation.z = e.r * D2R; o.add(m);
+    let o;
+    if (e.t === "goal") o = goalMesh(e.c === "r" ? MAT.red : e.c === "b" ? MAT.blue : MAT.black, e.c === "n" && mode !== "skills");
+    else if (e.t === "cross") o = crossMesh();
+    else if (e.t === "cup") o = e.c === "rb" ? cupMesh(MAT.red, MAT.blue, false, true) : cupMesh(MAT.white, MAT.grey, !!e.pin, false);
+    else if (e.t === "loader") {
+      o = new THREE.Group(); o.rotation.z = e.r * D2R;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(26.5, 2, 3.5), MAT.yellow); m.position.z = 1.75; o.add(m);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(26.5, 0.4, 3.6), MAT.rail); lip.position.set(0, 0, 1.8); o.add(lip);
     }
+    if (o) { o.position.set(e.x, e.y, 0); g.add(o); }
   });
   dirty = true;
 }
@@ -1072,7 +1119,13 @@ $("mFile").addEventListener("change", async e => {
   catch (err) { setProg(null, `Couldn't load ${f.name}: ${err.message || err}. If STEP keeps failing, export the robot from your CAD as STL or GLB and load that instead.`); }
   e.target.value = "";
 });
-$("mClear").addEventListener("click", async () => { meshData = null; cfg.cx = 0; cfg.cy = 0; cfg.fw = 15; cfg.fl = 15; saveCfg(); buildModel(); recompute(); renderRobotPane(); try { await idbSet("mesh", null); } catch (e) {} $("mStatus").textContent = "Showing the built-in placeholder robot."; });
+$("mClear").addEventListener("click", async () => {
+  try { await idbSet("mesh", null); await idbSet("meshId", null); } catch (e) {}
+  try { localStorage.removeItem("rs.cfg"); } catch (e) {}
+  hadLocalCfg = false; cfg = JSON.parse(JSON.stringify(DEFAULT_CFG)); meshData = null;
+  if (!(await loadBundledRobot())) { buildModel(); recompute(); $("mStatus").textContent = "Showing the built-in placeholder robot."; }
+  renderRobotPane();
+});
 $("mShare").addEventListener("click", async () => {
   if (!meshData) { toast("Load a robot model first"); return; }
   if (!assets || !db) { toast("Sharing needs the published planner (it's saved in this browser already)"); return; }
@@ -1212,8 +1265,22 @@ buildField(cur.field.mode); applyFieldOrientation();
 buildModel();
 resize(); recompute(); renderAll();
 requestAnimationFrame(frame);
+async function loadBundledRobot() {
+  // the 4610J robot, converted from its STEP file and published beside the page
+  try {
+    const res = await fetch("robot.json"); if (!res.ok) return false;
+    const str = await res.text(), o = JSON.parse(str);
+    meshData = decodeMesh(str);
+    if (o.cfg && !hadLocalCfg) cfg = { ...cfg, ...o.cfg };
+    buildModel(); recompute(); $("mStatus").textContent = "Showing the 4610J robot (from its STEP file).";
+    return true;
+  } catch (e) { return false; }
+}
 (async () => {
-  try { const str = await idbGet("mesh"); if (str) { meshData = decodeMesh(str); buildModel(); $("mStatus").textContent = "Showing the robot saved in this browser."; } } catch (e) {}
+  let local = null;
+  try { local = await idbGet("mesh"); } catch (e) {}
+  if (local) { meshData = decodeMesh(local); buildModel(); recompute(); $("mStatus").textContent = "Showing the robot loaded in this browser."; }
+  else await loadBundledRobot();
   initStore();
 })();
 }
