@@ -331,7 +331,7 @@ function genCall(s, st) {
   return "";
 }
 function fieldDesc(r) {
-  const f = r.field || {}; return `${f.mode === "skills" ? "skills" : "match"} field, rotated ${f.rot || 0}°${f.mirror ? ", mirrored" : ""}`;
+  const f = r.field || {}; return `${f.mode === "skills" ? "skills" : "match"} field, rotated ${f.rot || 0}°${f.mirror ? ", route mirrored left-right" : ""}`;
 }
 function genCode(r) {
   const fn = (r.fn || "auton_1").replace(/[^A-Za-z0-9_]/g, "_") || "auton_1", L = [];
@@ -529,7 +529,7 @@ function buildField(mode) {
 function applyFieldOrientation() {
   const f = cur.field || {};
   fieldPivot.rotation.z = -(f.rot || 0) * D2R;
-  fieldPivot.scale.x = f.mirror ? -1 : 1;
+  fieldPivot.scale.x = 1;   // Mirror flips the route, never the field
   dirty = true;
 }
 
@@ -1070,7 +1070,23 @@ $("fMatch").addEventListener("click", () => setField({ mode: "match" }));
 $("fSkills").addEventListener("click", () => setField({ mode: "skills" }));
 $("rotL").addEventListener("click", () => setField({ rot: (((cur.field.rot || 0) - 90) % 360 + 360) % 360 }));
 $("rotR").addEventListener("click", () => setField({ rot: ((cur.field.rot || 0) + 90) % 360 }));
-$("mirror").addEventListener("click", () => setField({ mirror: !cur.field.mirror }));
+// Mirror the ROUTE left-right (x -> 144 - x, heading -> -heading); the field stays put.
+function mirrorRoute() {
+  pushUndo();
+  const mx = x => +(F - x).toFixed(3), mh = h => +wrap180(-h).toFixed(3);
+  cur.start.x = mx(cur.start.x); cur.start.h = mh(cur.start.h);
+  cur.steps.forEach(s => {
+    if (s.x != null) s.x = mx(s.x);
+    if (s.a != null) s.a = mh(s.a);
+    if (s.pts) s.pts.forEach(p => p.x = mx(p.x));
+    if (s.t === "curve" && s.r != null) s.r = -s.r;           // curves turn the other way
+    if (s.tdir) s.tdir = -s.tdir;                              // clockwise <-> counter-clockwise
+    if (s.t === "reset") { const l = s.sL; s.sL = s.sR; s.sR = l; }   // left lidar <-> right lidar
+  });
+  cur.field = { ...cur.field, mirror: !cur.field.mirror };
+  renderRoutineHeader(); changed(); renderAll();
+}
+$("mirror").addEventListener("click", mirrorRoute);
 $("clickAdd").addEventListener("click", e => e.currentTarget.setAttribute("aria-pressed", String(e.currentTarget.getAttribute("aria-pressed") !== "true")));
 function setCam(top) {
   cam = top ? camTop : camP; ctlTop.enabled = top; ctl3.enabled = !top;
