@@ -1,0 +1,30 @@
+{
+  "m": [[1,0,0,72],[0,0,-1,72],[0,1,0,11.59]],
+  "inside": [-3, 147, -3, 147],
+  "drop": ["SBT0832", "NNY_Imperial", "THF0832", "94629A270", "SPTM3", "276-7596-004_Compressed", "276-7596-003", "Wall Alliance Stations"],
+  "tags": [{"tag": "matchPin", "re": "276-9250-80x", "near": [[24,96,3],[48,120,3],[96,24,3],[120,48,3],[72,72,3]]}],
+  "rules": [
+    {"re": "276-6904-001", "parity": ["#3d3d3e", "#444445"]},
+    {"re": "Tape- Corner Zone_Red", "color": "#d50032"},
+    {"re": "Tape- Corner Zone_Blue", "color": "#0093d0"},
+    {"re": "Tape- Toggle", "color": "#c9cbe0"},
+    {"re": "_Yellow", "color": "#f2cf1f"},
+    {"re": "PMS 199c|Red Loader", "color": "#d50032"},
+    {"re": "PMS 299c|Blue Loader", "color": "#0093d0"},
+    {"re": "002_Clear", "color": "#eef2f5", "o": 0.6},
+    {"re": "PMS 425c", "color": "#55595c"},
+    {"re": "AprilTag", "color": "#f2f2f2"},
+    {"re": "840_Red [0-9].*003_Master", "color": "#c8102e"},
+    {"re": "840_Blue [0-9].*003_Master", "color": "#0077c8"},
+    {"re": "840_Neutral.*(003_Master|276-9250-004|276-9250-005)", "color": "#1f2022"},
+    {"re": "4847-011", "color": "#2a2b2d"},
+    {"re": "Red Alliance Side.*(-021|-022|-024)", "color": "#c8102e"},
+    {"re": "Blue Alliance Side.*(-021|-022|-024)", "color": "#0077c8"},
+    {"re": "023_GREY", "color": "#9a9ea3"},
+    {"re": "276-9250-0(27|3[2-6])", "color": "#2a2b2d"},
+    {"re": "276-7596-01[45]", "color": "#dfe9ef", "o": 0.22},
+    {"re": "276-7596-35[01]|276-7596-31[67]", "color": "#c4c9ce"},
+    {"re": "276-7596-0(05|06|08|09|10)|276-8354-404", "color": "#2e3033"},
+    {"re": ".", "color": "#8a9098"}
+  ]
+}

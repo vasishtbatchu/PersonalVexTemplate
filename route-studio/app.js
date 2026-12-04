@@ -412,7 +412,9 @@ const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0
 const MB = (c, o = {}) => new THREE.MeshBasicMaterial({ color: c, ...o });
 const MAT = { yellow: M(0xf0d64a, { roughness: 0.55 }), red: M(0xc62a26, { roughness: 0.55 }), blue: M(0x2f8ee0, { roughness: 0.55 }), black: M(0x1e2023, { roughness: 0.6 }), hole: MB(0x0b0c0d), white: M(0xf2f3f5, { roughness: 0.5 }), grey: M(0x55595f), wall: M(0xdfe2e5, { roughness: 0.45, metalness: 0.25, transparent: true, opacity: 0.88 }), rail: M(0x9aa0a7, { metalness: 0.4, roughness: 0.4 }), tape: MB(0xc9cbe0), tapeR: MB(0xd33a33), tapeB: MB(0x2f8ee0) };
 
-const fieldStatic = new THREE.Group(), fieldObjs = new THREE.Group(), fieldPivot = new THREE.Group();
+const fieldStatic = new THREE.Group(), fieldObjs = new THREE.Group(), fieldPivot = new THREE.Group(), staticLabels = new THREE.Group();
+scene.add(staticLabels);
+const fieldCad = new THREE.Group(); let fieldCadLoaded = false;
 scene.add(fieldStatic, fieldPivot); fieldPivot.position.set(72, 72, 0); fieldPivot.add(fieldObjs); fieldObjs.position.set(-72, -72, 0);
 function floorTexture() {
   // foam tiles: two greys like the real field (jerryio's TileColor66_71), interlocking seams, light grain
@@ -453,9 +455,9 @@ function buildStatic() {
   });
   [[0, 0], [144, 0], [0, 144], [144, 144]].forEach((p, k) => {
     const s = makeLabel(k === 0 ? "(0,0)" : k === 3 ? "(144,144)" : "", "#9aa3ad", 26); if (!s) return;
-    s.position.set(p[0] + (p[0] ? -7 : 7), p[1] + (p[1] ? 5.5 : -5.5), 13); fieldStatic.add(s);
+    s.position.set(p[0] + (p[0] ? -7 : 7), p[1] + (p[1] ? 5.5 : -5.5), 13); staticLabels.add(s);
   });
-  const n = makeLabel("N 0°", "#cfd4d9", 30); n.position.set(72, 152, 0.5); fieldStatic.add(n);
+  const n = makeLabel("N 0°", "#cfd4d9", 30); n.position.set(72, 152, 13); staticLabels.add(n);
 }
 function strip(x0, y0, x1, y1, w, mat, z = 0.06) {
   const L = Math.hypot(x1 - x0, y1 - y0), m = new THREE.Mesh(new THREE.PlaneGeometry(L, w), mat);
@@ -493,6 +495,12 @@ function crossMesh() {
 }
 function buildField(mode) {
   while (fieldObjs.children.length) fieldObjs.remove(fieldObjs.children[0]);
+  if (fieldCadLoaded) {
+    // the real field from its CAD; pins that only start in the neutral goals in a match hide for skills
+    fieldCad.children.forEach(m => { m.visible = !(m.userData.tag === "matchPin" && mode === "skills"); });
+    fieldObjs.add(fieldCad); fieldStatic.visible = false; dirty = true; return;
+  }
+  fieldStatic.visible = true;
   const g = fieldObjs, TW = 0.85;
   // tape: diamond + diagonals to the diamond's edge midpoints (doubled on the pin-cross diagonal)
   const dia = [[72, 96], [96, 72], [72, 48], [48, 72], [72, 96]];
@@ -672,8 +680,8 @@ function buildModel() {
   upG.rotation.set(0, 0, 0); yawG.rotation.set(0, 0, 0); centerG.position.set(0, 0, 0);
   if (!meshData) { upG.add(placeholderRobot()); modelBox = null; dirty = true; return; }
   meshData.groups.forEach(gr => {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(gr.p, 3)); geo.setIndex(new THREE.BufferAttribute(gr.i, 1)); geo.computeVertexNormals();
-    upG.add(new THREE.Mesh(geo, M(new THREE.Color(gr.c[0], gr.c[1], gr.c[2]), { roughness: 0.6, metalness: 0.15 })));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(gr.p, 3)); geo.setIndex(new THREE.BufferAttribute(gr.i, 1));
+    upG.add(new THREE.Mesh(geo, cadMaterial(gr.c)));
   });
   orientModel();
 }
@@ -1265,16 +1273,76 @@ buildField(cur.field.mode); applyFieldOrientation();
 buildModel();
 resize(); recompute(); renderAll();
 requestAnimationFrame(frame);
+// ---- packed CAD models (converted offline from the team's STEP files) -------
+const cadMats = new Map();
+function cadMaterial(c, o = 1) {
+  // flat shading: crisp CAD edges without storing normals; o < 1 for clear polycarbonate parts
+  const key = c.map(v => Math.round(v * 255)).join(",") + "|" + o;
+  if (!cadMats.has(key)) cadMats.set(key, new THREE.MeshStandardMaterial({
+    color: new THREE.Color(c[0], c[1], c[2]).convertSRGBToLinear(), roughness: 0.55, metalness: 0.12, flatShading: true,
+    side: THREE.DoubleSide, transparent: o < 1, opacity: o, depthWrite: o >= 1 }));
+  return cadMats.get(key);
+}
+async function loadPacked(base, label, onProg) {
+  const res = await fetch(base + ".json"); if (!res.ok) throw new Error(base + ".json: HTTP " + res.status);
+  const man = await res.json();
+  if (!window.MeshoptDecoder) throw new Error("mesh decoder did not load");
+  await MeshoptDecoder.ready;
+  const bins = [];
+  for (let k = 0; k < man.files.length; k++) {
+    const r = await fetch(man.files[k]); if (!r.ok) throw new Error(man.files[k] + ": HTTP " + r.status);
+    const total = +r.headers.get("Content-Length") || 0, rd = r.body && r.body.getReader ? r.body.getReader() : null;
+    if (!rd) { const u = new Uint8Array(await r.arrayBuffer()); bins.push(man.files[k].endsWith(".txt") ? unb64(new TextDecoder().decode(u).trim()) : u); continue; }
+    const parts = []; let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (onProg) onProg(`${label}: file ${k + 1}/${man.files.length}, ${(got / 1048576).toFixed(1)}${total ? " / " + (total / 1048576).toFixed(1) : ""} MB`); }
+    const u = new Uint8Array(got); let o = 0; parts.forEach(p => { u.set(p, o); o += p.length; });
+    bins.push(man.files[k].endsWith(".txt") ? unb64(new TextDecoder().decode(u).trim()) : u);
+  }
+  const slice = at => bins[at.file].subarray(at.off, at.off + at.len);
+  return { man, groups: man.groups.map(g => {
+    const vb = new Uint8Array(g.vcount * 8); MeshoptDecoder.decodeVertexBuffer(vb, g.vcount, 8, slice(g.v));
+    const ib = new Uint8Array(g.icount * g.isize); MeshoptDecoder.decodeIndexBuffer(ib, g.icount, g.isize, slice(g.i));
+    return { g, q: new Int16Array(vb.buffer), idx: g.isize === 2 ? new Uint16Array(ib.buffer) : new Uint32Array(ib.buffer) };
+  }) };
+}
+function packedToMeshData(pk) {
+  // robot: back to plain float arrays so orientation / centering / sharing work unchanged
+  return { groups: pk.groups.map(({ g, q, idx }) => {
+    const p = new Float32Array(g.vcount * 3);
+    for (let k = 0; k < g.vcount; k++) for (let a = 0; a < 3; a++) p[k * 3 + a] = q[k * 4 + a] / 32767 * g.half[a] + g.ctr[a];
+    return { c: g.c.map(v => v / 255), p, i: idx instanceof Uint32Array ? idx : Uint32Array.from(idx) };
+  }) };
+}
 async function loadBundledRobot() {
-  // the 4610J robot, converted from its STEP file and published beside the page
+  // the 4610J robot, converted from 4610JOverrideV3.step and published beside the page
   try {
-    const res = await fetch("robot.json"); if (!res.ok) return false;
-    const str = await res.text(), o = JSON.parse(str);
-    meshData = decodeMesh(str);
-    if (o.cfg && !hadLocalCfg) cfg = { ...cfg, ...o.cfg };
-    buildModel(); recompute(); $("mStatus").textContent = "Showing the 4610J robot (from its STEP file).";
+    $("mStatus").textContent = "Loading the 4610J robot…";
+    const pk = await loadPacked("robot", "Loading the 4610J robot", t => $("mStatus").textContent = t);
+    meshData = packedToMeshData(pk);
+    if (pk.man.cfg) {
+      // how the built-in model is oriented always comes from the model; tuning values stay the team's
+      const g = pk.man.cfg; cfg = { ...cfg, up: g.up, yaw: g.yaw, cx: g.cx, cy: g.cy, fw: g.fw, fl: g.fl };
+      if (!hadLocalCfg) cfg.track = g.track;
+    }
+    buildModel(); recompute(); $("mStatus").textContent = "Showing the 4610J robot from 4610JOverrideV3.step.";
+    if (activeTab === "robot") renderRobotPane();
     return true;
-  } catch (e) { return false; }
+  } catch (e) { console.warn(e); return false; }
+}
+async function loadFieldCad() {
+  try {
+    const pk = await loadPacked("field", "Loading the field CAD", t => { $("hud").textContent = t; });
+    pk.groups.forEach(({ g, q, idx }) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(q, 4), 3, 0, true));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), Math.hypot(1, 1, 1));
+      const m = new THREE.Mesh(geo, cadMaterial(g.c.map(v => v / 255), g.o == null ? 1 : g.o));
+      m.position.set(g.ctr[0], g.ctr[1], g.ctr[2]); m.scale.set(g.half[0], g.half[1], g.half[2]);
+      m.userData.tag = g.tag; fieldCad.add(m);
+    });
+    fieldCadLoaded = true; buildField(cur.field.mode); updateHud();
+  } catch (e) { console.warn(e); updateHud(); }
 }
 (async () => {
   let local = null;
@@ -1282,5 +1350,6 @@ async function loadBundledRobot() {
   if (local) { meshData = decodeMesh(local); buildModel(); recompute(); $("mStatus").textContent = "Showing the robot loaded in this browser."; }
   else await loadBundledRobot();
   initStore();
+  loadFieldCad();
 })();
 }
