@@ -884,8 +884,10 @@ cv.addEventListener("contextmenu", e => e.preventDefault());
 // ---------------------------------------------------------------------------
 // Routine editing
 // ---------------------------------------------------------------------------
-function pushUndo() { undoStack.push(JSON.stringify(cur)); if (undoStack.length > 80) undoStack.shift(); }
-function undo() { if (!undoStack.length) return; cur = JSON.parse(undoStack.pop()); sel = Math.min(sel, cur.steps.length - 1); buildField(cur.field.mode); applyFieldOrientation(); changed(); renderAll(); }
+let redoStack = [];
+function pushUndo() { undoStack.push(JSON.stringify(cur)); if (undoStack.length > 80) undoStack.shift(); redoStack = []; }
+function redo() { if (!redoStack.length) { toast("Nothing to redo"); return; } undoStack.push(JSON.stringify(cur)); cur = JSON.parse(redoStack.pop()); sel = Math.min(sel, cur.steps.length - 1); buildField(cur.field.mode); applyFieldOrientation(); changed(); renderAll(); }
+function undo() { if (!undoStack.length) { toast("Nothing to undo"); return; } redoStack.push(JSON.stringify(cur)); cur = JSON.parse(undoStack.pop()); sel = Math.min(sel, cur.steps.length - 1); buildField(cur.field.mode); applyFieldOrientation(); changed(); renderAll(); }
 function recompute(live) {
   sim = simulate(cur);
   if (!playing && !live) playT = sel >= 0 && sim.ends[sel] ? sim.ends[sel].t : 0;
@@ -1087,6 +1089,7 @@ function mirrorRoute() {
   renderRoutineHeader(); changed(); renderAll();
 }
 $("mirror").addEventListener("click", mirrorRoute);
+$("undoBtn").addEventListener("click", undo); $("redoBtn").addEventListener("click", redo);
 $("clickAdd").addEventListener("click", e => e.currentTarget.setAttribute("aria-pressed", String(e.currentTarget.getAttribute("aria-pressed") !== "true")));
 function setCam(top) {
   cam = top ? camTop : camP; ctlTop.enabled = top; ctl3.enabled = !top;
@@ -1115,7 +1118,9 @@ $("jIn").addEventListener("click", () => {
 });
 document.addEventListener("keydown", e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || "");
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !typing) { e.preventDefault(); undo(); }
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && !typing && ((k === "z" && e.shiftKey) || k === "y")) { e.preventDefault(); redo(); }
+  else if (mod && k === "z" && !typing) { e.preventDefault(); undo(); }
   else if (e.key === " " && !typing) { e.preventDefault(); togglePlay(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && !typing && sel >= 0) { e.preventDefault(); pushUndo(); cur.steps.splice(sel, 1); sel = Math.min(sel, cur.steps.length - 1); changed(); }
 });
