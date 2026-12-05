@@ -69,6 +69,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .step{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);cursor:pointer;text-align:left;width:100%}
 .step:hover{border-color:var(--ink3)}
 .step[aria-current=true]{border-color:var(--sel);box-shadow:inset 3px 0 0 var(--sel)}
+.step.inrange{border-color:var(--sel);background:color-mix(in srgb,var(--sel) 10%,var(--panel2))}
+li[draggable]{cursor:grab}li.dragging{opacity:.4}
+li.dropbefore{box-shadow:0 -3px 0 var(--accent)}li.dropafter{box-shadow:0 3px 0 var(--accent)}
 .step .n{font:600 11px "JetBrains Mono",monospace;color:var(--ink3);text-align:center}
 .step .t{font-weight:600;font-size:13px}
 .step .s{font:11.5px "JetBrains Mono",monospace;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

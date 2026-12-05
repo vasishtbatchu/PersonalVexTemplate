@@ -43,6 +43,8 @@ const TYPES = {
   path: { g: "Pure pursuit", l: "Follow path", f: [{ k: "rev", l: "Drive backward", kind: "bool", d: false }, { k: "ramsete", l: "Use RAMSETE instead", kind: "bool", d: false }, timeF(4000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }, { k: "look", l: "Lookahead in (0 = default)", kind: "num", d: 0, step: 1 }], wps: true, ev: "in" },
   reset: { g: "Localization", l: "Lidar reset", f: [{ k: "sF", l: "Front lidar", kind: "bool", d: true }, { k: "sB", l: "Back lidar", kind: "bool", d: false }, { k: "sL", l: "Left lidar", kind: "bool", d: false }, { k: "sR", l: "Right lidar", kind: "bool", d: false }] },
   action: { g: "Mechanisms + notes", l: "Action", f: [{ k: "code", l: "Code (runs here, in order)", kind: "code", d: "" }] },
+  loop: { g: "Loops", l: "Repeat start", f: [{ k: "count", l: "Times to run the steps until Repeat end", kind: "num", d: 2, step: 1 }] },
+  loopEnd: { g: "Loops", l: "Repeat end", f: [] },
   wait: { g: "Mechanisms + notes", l: "Wait", f: [{ k: "ms", l: "Time (ms)", kind: "num", d: 250, step: 50 }] },
 };
 const PRESETS = [
@@ -238,12 +240,12 @@ function simulate(r) {
     let d = ((h - a) % 360 + 360) % 360; if (d > 355) d -= 360; return h - d;
   }
 
-  r.steps.forEach((s, i) => {
-    const T = TYPES[s.t]; if (!T) { starts.push({ x, y, h }); ends.push({ t, x, y, h, dur: 0 }); return; }
+  const runStep = (s, i) => {
+    const T = TYPES[s.t]; if (!T) { starts[i] = { x, y, h }; ends[i] = { t, x, y, h, dur: 0 }; return; }
     si = i; traveled = 0; turned = 0; evi = 0; timedOut = false; t0 = t;
     lim = s.time ? s.time / 1000 : 1e9;
     evs = (T.ev && s.ev ? s.ev : []).map(e => ({ ...e, at: +e.at || 0, unit: T.ev })).sort((a, b) => a.at - b.at);
-    starts.push({ x, y, h }); rec();
+    starts[i] = { x, y, h }; rec();
     const chained = s.exit === false;
     switch (s.t) {
       case "drive": straight(+s.dist || 0, vcap(s.max), chained); break;
@@ -272,8 +274,22 @@ function simulate(r) {
       case "action": marks.push({ x, y, si: i, kind: "act" }); break;
     }
     while (evi < evs.length) { marks.push({ x, y, si: i, kind: "ev", ev: evs[evi], late: true }); evi++; }
-    rec(); ends.push({ t, x, y, h, timedOut, dur: t - t0 });
-  });
+    rec(); ends[i] = { t, x, y, h, timedOut, dur: t - t0 };
+  };
+  // walk the steps; Repeat start / Repeat end jump back until the count runs out
+  const stack = []; let pc = 0, guard = 0;
+  while (pc < r.steps.length && guard++ < 20000) {
+    const s = r.steps[pc];
+    if (s.t === "loop" || s.t === "loopEnd") {
+      if (!starts[pc]) starts[pc] = { x, y, h };
+      ends[pc] = { t, x, y, h, dur: 0 };
+      if (s.t === "loop") { stack.push({ at: pc, left: Math.max(1, Math.round(+s.count || 1)) }); pc++; continue; }
+      const top = stack[stack.length - 1];
+      if (top && --top.left > 0) { pc = top.at + 1; continue; }
+      stack.pop(); pc++; continue;
+    }
+    runStep(s, pc); pc++;
+  }
   return { frames, starts, ends, marks, resets, total: t };
 }
 function poseAt(t) {
@@ -339,21 +355,29 @@ function genCode(r) {
   L.push(`// ${comment(r.name)} -- from 4610J Route Studio (${fieldDesc(r)})`);
   L.push(`void ${fn}() {`);
   L.push(`  field::setPose(${num(r.start.x)}, ${num(r.start.y)}, ${num(wrap180(r.start.h))});`);
+  let ind = "  ", depth = 0;
   r.steps.forEach((s, i) => {
     const T = TYPES[s.t]; if (!T) return;
+    if (s.t === "loopEnd") { if (depth > 0) { depth--; ind = ind.slice(2); L.push(ind + "}"); } return; }
     L.push("");
-    if (s.note) L.push(`  // ${comment(s.note)}`);
+    if (s.note) L.push(`${ind}// ${comment(s.note)}`);
+    if (s.t === "loop") {
+      const v = depth ? "rep" + (depth + 1) : "rep";
+      L.push(`${ind}for (int ${v} = 0; ${v} < ${Math.max(1, Math.round(+s.count || 1))}; ${v}++) {`);
+      depth++; ind += "  "; return;
+    }
     const call = genCall(s, sim.starts[i] || r.start);
     const evs = T.ev && s.ev && s.ev.length ? s.ev.slice().sort((a, b) => (+a.at) - (+b.at)) : [];
     if (evs.length) {
-      L.push(`  runAsync([] { ${call} });`);
+      L.push(`${ind}runAsync([] { ${call} });`);
       evs.forEach(e => {
-        L.push(`  ${T.ev === "in" ? "waitUntilTraveled" : "waitUntilTurned"}(${num(+e.at || 0)});${e.note ? "  // " + comment(e.note) : ""}`);
-        String(e.code || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => L.push("  " + l));
+        L.push(`${ind}${T.ev === "in" ? "waitUntilTraveled" : "waitUntilTurned"}(${num(+e.at || 0)});${e.note ? "  // " + comment(e.note) : ""}`);
+        String(e.code || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => L.push(ind + l));
       });
-      L.push("  waitForMotion();");
-    } else call.split("\n").forEach(l => L.push("  " + l));
+      L.push(`${ind}waitForMotion();`);
+    } else call.split("\n").forEach(l => L.push(ind + l));
   });
+  while (depth-- > 0) { ind = ind.slice(2); L.push(ind + "}  // Repeat end missing: added here"); }
   L.push("}");
   return L.join("\n");
 }
@@ -904,10 +928,12 @@ function insertStep(t, at) {
   if (TYPES[t].pt) { const p = at || ahead(24); s.x = +num(p.x, 1); s.y = +num(p.y, 1); if (s.t === "pose") s.a = Math.round(wrap180(base.h)); }
   if (TYPES[t].wps) { const p1 = ahead(18, -20), p2 = ahead(34, 15); s.pts = [{ x: +num(p1.x, 1), y: +num(p1.y, 1) }, { x: +num(p2.x, 1), y: +num(p2.y, 1) }]; }
   if (t === "turn" || t === "tprof" || t === "swing" || t === "curve") s.a = Math.round(wrap180(base.h + 90));
-  cur.steps.splice(sel + 1, 0, s); sel = sel + 1;
+  cur.steps.splice(sel + 1, 0, s); sel = sel + 1; selAnchor = sel;
+  if (t === "loop") cur.steps.splice(sel + 1, 0, defaultsFor("loopEnd"));   // a Repeat start comes with its end
   changed(); scrollSel();
 }
 function selectStep(i, quiet) {
+  if (!quiet || selAnchor < 0) selAnchor = i;
   sel = i; playing = false; setPlayBtn();
   playT = i >= 0 && sim.ends[i] ? sim.ends[i].t : 0;
   rebuildOverlay(); updateTimeline(); updateRobotPose(); renderStepList(); renderInspector();
@@ -933,16 +959,59 @@ function stepSummary(s) {
     case "reset": return ["F", "B", "L", "R"].filter(k => s["s" + k]).join(" ") || "none";
     case "action": return (s.code || "").split("\n")[0] || "—";
     case "wait": return `${s.ms} ms`;
+    case "loop": return `${Math.max(1, Math.round(+s.count || 1))}× until Repeat end`;
+    case "loopEnd": return "back to Repeat start";
   }
   return "";
 }
+let selAnchor = -1, clip = null, dragFrom = -1;
+function selRange() { if (sel < 0) return null; const a = selAnchor >= 0 && selAnchor < cur.steps.length ? selAnchor : sel; return [Math.min(a, sel), Math.max(a, sel)]; }
+function copySteps(cut) {
+  const r = selRange(); if (!r) return;
+  clip = JSON.parse(JSON.stringify(cur.steps.slice(r[0], r[1] + 1)));
+  try { navigator.clipboard.writeText(JSON.stringify(clip)).catch(() => {}); } catch (e) {}
+  if (cut) { pushUndo(); cur.steps.splice(r[0], r[1] - r[0] + 1); sel = Math.min(r[0], cur.steps.length - 1); selAnchor = sel; changed(); }
+  toast(`${cut ? "Cut" : "Copied"} ${clip.length} step${clip.length > 1 ? "s" : ""}`);
+}
+function pasteSteps() {
+  if (!clip || !clip.length) { toast("Nothing copied yet"); return; }
+  pushUndo();
+  const items = clip.map(s => ({ ...JSON.parse(JSON.stringify(s)), id: uid() }));
+  const at = selRange() ? selRange()[1] + 1 : cur.steps.length;
+  cur.steps.splice(at, 0, ...items); selAnchor = at; sel = at + items.length - 1; changed();
+  toast(`Pasted ${items.length} step${items.length > 1 ? "s" : ""}`);
+}
 function renderStepList() {
-  const ol = $("steps");
+  const ol = $("steps"), rg = selRange();
+  let depth = 0;
   ol.innerHTML = cur.steps.map((s, i) => {
-    const T = TYPES[s.t] || { l: s.t }, dot = T.g === "Mechanisms + notes" ? "#fbbf24" : T.g === "Localization" ? "#ff4d4d" : "#8be04e";
-    return `<li><button class="step" data-i="${i}" aria-current="${i === sel}"><span class="n">${i + 1}</span><span><span class="t"><span class="dot" style="background:${dot}"></span>${esc(T.l)}</span><br><span class="s">${esc(s.note ? s.note : stepSummary(s))}</span></span><span class="m" id="meta${i}"></span></button></li>`;
+    const T = TYPES[s.t] || { l: s.t }, dot = T.g === "Mechanisms + notes" ? "#fbbf24" : T.g === "Localization" ? "#ff4d4d" : T.g === "Loops" ? "#c084fc" : "#8be04e";
+    if (s.t === "loopEnd") depth = Math.max(0, depth - 1);
+    const pad = depth * 14; if (s.t === "loop") depth++;
+    const inRange = rg && i >= rg[0] && i <= rg[1];
+    return `<li draggable="true" data-i="${i}" style="margin-left:${pad}px"><button class="step${inRange && i !== sel ? " inrange" : ""}" data-i="${i}" aria-current="${i === sel}"><span class="n">${i + 1}</span><span><span class="t"><span class="dot" style="background:${dot}"></span>${esc(T.l)}</span><br><span class="s">${esc(s.note ? s.note : stepSummary(s))}</span></span><span class="m" id="meta${i}"></span></button></li>`;
   }).join("") || `<li class="hint">No steps yet. Click the field or pick from "Add step".</li>`;
-  ol.querySelectorAll(".step").forEach(b => b.addEventListener("click", () => selectStep(+b.dataset.i)));
+  ol.querySelectorAll(".step").forEach(b => b.addEventListener("click", e => {
+    const i = +b.dataset.i;
+    if (e.shiftKey && sel >= 0) { if (selAnchor < 0) selAnchor = sel; sel = i; renderStepList(); renderInspector(); return; }
+    selAnchor = i; selectStep(i);
+  }));
+  ol.querySelectorAll("li[draggable]").forEach(li => {
+    li.addEventListener("dragstart", e => { dragFrom = +li.dataset.i; li.classList.add("dragging"); try { e.dataTransfer.setData("text/plain", String(dragFrom)); e.dataTransfer.effectAllowed = "move"; } catch (x) {} });
+    li.addEventListener("dragend", () => { li.classList.remove("dragging"); ol.querySelectorAll(".dropbefore,.dropafter").forEach(n => n.classList.remove("dropbefore", "dropafter")); });
+    li.addEventListener("dragover", e => {
+      e.preventDefault(); const r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      ol.querySelectorAll(".dropbefore,.dropafter").forEach(n => n.classList.remove("dropbefore", "dropafter"));
+      li.classList.add(after ? "dropafter" : "dropbefore");
+    });
+    li.addEventListener("drop", e => {
+      e.preventDefault(); const to0 = +li.dataset.i, r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
+      if (dragFrom < 0) return;
+      let to = to0 + (after ? 1 : 0);
+      pushUndo(); const [m] = cur.steps.splice(dragFrom, 1); if (to > dragFrom) to--; cur.steps.splice(to, 0, m);
+      sel = to; selAnchor = to; dragFrom = -1; changed();
+    });
+  });
   renderStepsMeta();
 }
 function renderStepsMeta() {
@@ -990,9 +1059,9 @@ function renderInspector() {
   on("f_note", "change", ev => { pushUndo(); s.note = ev.target.value; changed(); });
   on("preset", "change", ev => { if (!ev.target.value) return; pushUndo(); s.code = ((s.code || "").trim() ? s.code.trim() + "\n" : "") + ev.target.value; changed(); });
   on("iDel", "click", () => { pushUndo(); cur.steps.splice(sel, 1); sel = Math.min(sel, cur.steps.length - 1); changed(); });
-  on("iDup", "click", () => { pushUndo(); const c = JSON.parse(JSON.stringify(s)); c.id = uid(); cur.steps.splice(sel + 1, 0, c); sel++; changed(); });
-  on("iUp", "click", () => { if (sel < 1) return; pushUndo(); cur.steps.splice(sel - 1, 0, cur.steps.splice(sel, 1)[0]); sel--; changed(); });
-  on("iDn", "click", () => { if (sel >= cur.steps.length - 1) return; pushUndo(); cur.steps.splice(sel + 1, 0, cur.steps.splice(sel, 1)[0]); sel++; changed(); });
+  on("iDup", "click", () => { pushUndo(); const c = JSON.parse(JSON.stringify(s)); c.id = uid(); cur.steps.splice(sel + 1, 0, c); sel++; selAnchor = sel; changed(); });
+  on("iUp", "click", () => { if (sel < 1) return; pushUndo(); cur.steps.splice(sel - 1, 0, cur.steps.splice(sel, 1)[0]); sel--; selAnchor = sel; changed(); });
+  on("iDn", "click", () => { if (sel >= cur.steps.length - 1) return; pushUndo(); cur.steps.splice(sel + 1, 0, cur.steps.splice(sel, 1)[0]); sel++; selAnchor = sel; changed(); });
   on("wAdd", "click", () => { pushUndo(); const l = s.pts[s.pts.length - 1] || sim.starts[sel]; s.pts.push({ x: clamp(l.x + 12, 3, 141), y: clamp(l.y, 3, 141) }); changed(); });
   on("eAdd", "click", () => { pushUndo(); s.ev = s.ev || []; s.ev.push({ at: T.ev === "in" ? 6 : 45, code: "", note: "" }); changed(); });
   box.querySelectorAll("[data-wx],[data-wy]").forEach(el => el.addEventListener("change", () => { pushUndo(); const i = +(el.dataset.wx ?? el.dataset.wy); s.pts[i][el.dataset.wx != null ? "x" : "y"] = +el.value; changed(); }));
@@ -1122,7 +1191,10 @@ document.addEventListener("keydown", e => {
   if (mod && !typing && ((k === "z" && e.shiftKey) || k === "y")) { e.preventDefault(); redo(); }
   else if (mod && k === "z" && !typing) { e.preventDefault(); undo(); }
   else if (e.key === " " && !typing) { e.preventDefault(); togglePlay(); }
-  else if ((e.key === "Delete" || e.key === "Backspace") && !typing && sel >= 0) { e.preventDefault(); pushUndo(); cur.steps.splice(sel, 1); sel = Math.min(sel, cur.steps.length - 1); changed(); }
+  else if (mod && !typing && k === "c") { e.preventDefault(); copySteps(false); }
+  else if (mod && !typing && k === "x") { e.preventDefault(); copySteps(true); }
+  else if (mod && !typing && k === "v") { e.preventDefault(); pasteSteps(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && !typing && sel >= 0) { e.preventDefault(); const r = selRange(); pushUndo(); cur.steps.splice(r[0], r[1] - r[0] + 1); sel = Math.min(r[0], cur.steps.length - 1); selAnchor = sel; changed(); }
 });
 
 // robot pane
