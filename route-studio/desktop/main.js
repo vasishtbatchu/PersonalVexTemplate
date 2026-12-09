@@ -22,7 +22,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { const w = BrowserWindow.getAllWindows()[0]; if (w) { if (w.isMinimized()) w.restore(); w.focus(); } });
 app.whenReady().then(async () => {
   const port = await serve();
-  const win = new BrowserWindow({ width: 1440, height: 900, title: '4610J Route Studio', backgroundColor: '#16181b', autoHideMenuBar: true });
+  const win = new BrowserWindow({ width: 1440, height: 900, title: '4610J Route Studio', backgroundColor: '#16181b', autoHideMenuBar: true, icon: path.join(__dirname, 'app', 'icon.png') });
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.loadURL(`http://127.0.0.1:${port}/index.html`);
 });

@@ -21,7 +21,8 @@
         }
       ],
       "signAndEditExecutable": false,
-      "artifactName": "4610J-Route-Studio-Windows.${ext}"
+      "artifactName": "4610J-Route-Studio-Windows.${ext}",
+      "icon": "build/icon.ico"
     },
     "mac": {
       "target": [
@@ -34,7 +35,11 @@
         }
       ],
       "identity": null,
-      "artifactName": "4610J-Route-Studio-Mac-${arch}.${ext}"
+      "artifactName": "4610J-Route-Studio-Mac-${arch}.${ext}",
+      "icon": "build/icon.png"
+    },
+    "directories": {
+      "buildResources": "build"
     }
   },
   "devDependencies": {
