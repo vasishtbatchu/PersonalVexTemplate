@@ -31,6 +31,30 @@ double x = field::x(), y = field::y(), h = field::heading();
 
 Calls with no position in them, like `driveTo`, `turnToAngle`, `swing`, `runAsync` and `waitForMotion`, are the same in both frames, so you call them directly. A bare `moveToPoint`, `setPose`, `x_pos` or `y_pos` uses RW's center frame and will be 72" off.
 
+## Speed changes and ramps (`speed.h`)
+
+RW takes max volts once, when a motion starts. `custom/include/speed.h` adds what Route Studio needs to change it part-way through, and to set a speed ramp for one motion:
+
+```cpp
+speed::mark();                                  // measure from here
+driveTo(30, 2000, false, 12);                   // first 30" at 12 V (chains at full power)
+driveTo(speed::to(48), 2000, true, 6);          // the rest of the 48" at 6 V
+speed::reset();
+
+speed::mark();
+runAsync([] { turnToAngle(90, 1000, false); }); // turns, swings, arcs, odom moves:
+speed::waitTurned(45);                          // after 45 deg...
+speed::handoff();                               // ...end that piece
+turnToAngle(90, 1000, true, 6);                 // and finish at 6 V
+speed::reset();
+
+speed::slew(0.4, 0.6);                          // volts per 10 ms up / down for the next move
+driveTo(48, 2000);
+speed::reset();                                 // back to robot-config.cpp values
+```
+
+`speed::minVolts()` sets RW's `min_output`; RW only uses it while a motion chains (`exit = false`). `speed::accel()` / `speed::turnAccel()` set the profiled-motion acceleration.
+
 ## Brain screen
 
 RW's `startAutonSelector()` is not called because it would draw over our menu. `runAutonomous()` runs whatever was confirmed on the AUTON tab.

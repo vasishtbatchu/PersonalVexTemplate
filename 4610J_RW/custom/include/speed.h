@@ -1,0 +1,69 @@
+// ============================================================================
+// custom/include/speed.h -- per-motion speed control on top of RW.
+//
+// Route Studio writes these calls for you; they are plain RW underneath.
+//
+// 1) SPEED CHANGES PART-WAY THROUGH A MOTION
+//    RW takes max volts once, when a motion starts. To change it after the
+//    robot has gone some distance/angle, the motion is split there:
+//
+//      speed::mark();                                 // start measuring
+//      driveTo(30, 2000, false, 12);                  // first 30" at 12 V
+//      driveTo(speed::to(48), 2000, true, 6);         // rest of the 48" at 6 V
+//      speed::reset();
+//
+//    driveTo chains natively (exit = false keeps full power to the split).
+//    Turns, swings, arcs and odometry moves are handed off instead:
+//
+//      speed::mark();
+//      runAsync([] { turnToAngle(90, 1000, false, 12); });
+//      speed::waitTurned(45);                         // 45 deg in...
+//      speed::handoff();                              // ...end that piece
+//      turnToAngle(90, 1000, true, 6);                // finish at 6 V
+//      speed::reset();
+//
+//    Min volts is RW's min_output. RW only uses it while a motion chains
+//    (exit = false), so it affects the pieces before a split, or a motion
+//    that doesn't stop at its end.
+//
+// 2) SPEED PROFILE (acceleration / deceleration) FOR ONE MOTION
+//      speed::slew(0.4, 0.6);      // volts per 10 ms up / down (24 = no limit)
+//      driveTo(48, 2000);          // driveTo, curveCircle, moveToPoint, boomerang
+//      speed::reset();
+//
+//      speed::accel(80);           // in/s^2 for driveProfiled / followPath
+//      speed::turnAccel(400);      // deg/s^2 for turnProfiled
+//
+// speed::reset() puts every value back to what robot-config.cpp sets.
+// ============================================================================
+#pragma once
+
+namespace speed {
+
+// Progress since mark(): inches driven (path length) and degrees turned.
+void mark();
+double traveled();
+double turned();
+
+// Signed distance still left to reach `total_in` (measured from mark()).
+// Use it for the later pieces of a split driveTo.
+double to(double total_in);
+
+// Block until the robot has driven / turned this far since mark(), or until
+// no motion is running any more.
+void waitTraveled(double distance_in);
+void waitTurned(double angle_deg);
+
+// End the running (async) motion so the next piece can take over.
+void handoff();
+
+// Per-motion settings. All of them are undone by reset().
+void minVolts(double volts);                   // RW min_output
+void slew(double accel_v, double decel_v);     // RW max_slew_* (fwd and rev)
+void accel(double in_per_s2);                  // RW profile_max_accel
+void turnAccel(double deg_per_s2);             // RW profile_turn_accel
+
+// Back to the robot-config.cpp values.
+void reset();
+
+}  // namespace speed

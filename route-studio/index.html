@@ -89,10 +89,23 @@ pre.code{margin:0;background:var(--code);color:var(--codeInk);border-radius:8px;
 .prog{height:6px;border-radius:3px;background:var(--panel2);overflow:hidden;margin-top:8px}
 .prog i{display:block;height:100%;background:var(--accent);width:0}
 details summary{cursor:pointer;color:var(--ink2);font-size:13px}
+.spd{background:#15171a;border-top:1px solid #2a2e33;color:#cfd4d9;padding:4px max(10px,env(safe-area-inset-left,0px)) 2px}
+.spd canvas{display:block;width:100%;height:118px;cursor:crosshair;touch-action:none}
+.spdhead{display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:12px;color:#a9b0b9}
+.spdhead .tnum{font-size:11.5px;color:#cfd4d9;overflow:hidden;text-overflow:ellipsis}
+.seg.mini button{padding:2px 7px;font-size:11.5px}
+.chartbox{position:relative;border:1px solid var(--line);border-radius:7px;background:var(--panel2);padding:4px 2px 0}
+.chartbox canvas{display:block;width:100%;height:170px;touch-action:none;cursor:crosshair}
+.chartread{position:absolute;right:8px;top:5px;font:11px "JetBrains Mono",monospace;color:var(--ink2);pointer-events:none}
+.legendline{display:flex;flex-wrap:wrap;gap:10px;font-size:11.5px;color:var(--ink3);margin:5px 0 0}
+.legendline i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.legendline i.dash{background:repeating-linear-gradient(90deg,var(--ink3) 0 4px,transparent 4px 7px)}
+.zrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 28px;gap:6px;align-items:start;margin-bottom:6px}
 @media(max-width:860px){
 body{overflow:auto}
 .app{grid-template-columns:1fr;height:auto}
-.stage{height:62svh;min-height:360px}
+.stage{height:74svh;min-height:440px}
+.spd canvas{height:96px}
 .panel{border-left:0;border-top:1px solid var(--line)}
 .pane{overflow:visible}
 .legend{display:none}
@@ -125,11 +138,16 @@ body{overflow:auto}
       <div class="legend"><span><i style="background:#8be04e"></i>forward</span><span><i style="background:#ff8a3d"></i>reverse</span><span><i style="background:#38bdf8"></i>selected</span><span><i style="background:#fbbf24"></i>action</span></div>
       <div class="toast" id="toast" hidden></div>
     </div>
+    <div class="spd" id="spd">
+      <div class="spdhead"><span class="spdt">Speed (in/s) vs <span class="seg mini" role="group" aria-label="Graph x axis"><button id="rcD" aria-pressed="true">distance</button><button id="rcT" aria-pressed="false">time</button></span></span><span class="tnum" id="spdRead"></span></div>
+      <canvas id="spdCv" aria-label="Robot speed along the route. Click to jump there."></canvas>
+    </div>
     <div class="timeline">
       <button class="tb" id="play" title="Run the route (space)">▶ Run</button>
       <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Route time">
       <span class="tnum" id="tlbl">0.0 / 0.0 s</span>
       <select id="speed" class="tb" aria-label="Playback speed" style="width:auto;padding:5px 6px"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+      <button class="tb" id="spdBtn" aria-pressed="true" title="Show the speed graph">Speed graph</button>
       <span class="budget" id="budget">15 s</span>
     </div>
   </section>
@@ -228,6 +246,7 @@ body{overflow:auto}
         <label class="c"><input type="checkbox" id="cPrev" checked> Brain-screen preview array</label>
       </div>
       <p class="hint">Paste into <code>custom/src/autonomous.cpp</code>. Positions use your field frame through <code>field::</code>.</p>
+      <p class="warnline" id="cSpeed" hidden>Uses <code>speed::</code> (speed changes / ramps): needs <code>custom/include/speed.h</code> and <code>custom/src/speed.cpp</code> from the repo, plus <code>#include "../include/speed.h"</code> in autonomous.cpp.</p>
       <pre class="code" id="code" style="margin-top:8px"></pre>
       <details class="sec">
         <summary>Routine file (JSON) · copy to back up, paste to load</summary>

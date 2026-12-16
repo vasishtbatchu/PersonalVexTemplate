@@ -32,6 +32,7 @@
 #include "../include/autonomous.h"
 #include "../include/field.h"
 #include "../include/manipulator.h"
+#include "../include/speed.h"
 
 // ---------------------------------------------------------------------------
 // Path previews (our frame). Add one per routine as you write it: list the

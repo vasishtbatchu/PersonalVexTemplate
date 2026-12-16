@@ -30,17 +30,17 @@ const yF = { k: "y", l: "Y (in)", kind: "num", d: 72, step: 0.5 };
 const aF = { k: "a", l: "Heading (°)", kind: "num", d: 90, step: 1 };
 const distF = { k: "dist", l: "Distance (in, − backs up)", kind: "num", d: 24, step: 0.5 };
 const TYPES = {
-  drive: { g: "Basic PID", l: "Drive", f: [distF, timeF(1500), exitF, maxF], ev: "in" },
-  turn: { g: "Basic PID", l: "Turn to angle", f: [aF, tdirF, timeF(1000), exitF, maxF], ev: "deg" },
-  swing: { g: "Basic PID", l: "Swing turn", f: [aF, sdirF, timeF(1200), exitF, maxF], ev: "deg" },
-  curve: { g: "Basic PID", l: "Arc (curveCircle)", f: [{ ...aF, l: "End heading (°)" }, { k: "r", l: "Radius (in, + curves right)", kind: "num", d: 18, step: 0.5 }, timeF(2000), exitF, maxF], ev: "deg" },
-  ptp: { g: "Odometry", l: "Drive to point", f: [xF, yF, dirF, timeF(2000), exitF, maxF, overF], pt: true, ev: "in" },
+  drive: { g: "Basic PID", l: "Drive", f: [distF, timeF(1500), exitF, maxF], ev: "in", zone: true, slew: true },
+  turn: { g: "Basic PID", l: "Turn to angle", f: [aF, tdirF, timeF(1000), exitF, maxF], ev: "deg", zone: true },
+  swing: { g: "Basic PID", l: "Swing turn", f: [aF, sdirF, timeF(1200), exitF, maxF], ev: "deg", zone: true },
+  curve: { g: "Basic PID", l: "Arc (curveCircle)", f: [{ ...aF, l: "End heading (°)" }, { k: "r", l: "Radius (in, + curves right)", kind: "num", d: 18, step: 0.5 }, timeF(2000), exitF, maxF], ev: "deg", zone: true, slew: true },
+  ptp: { g: "Odometry", l: "Drive to point", f: [xF, yF, dirF, timeF(2000), exitF, maxF, overF], pt: true, ev: "in", zone: true, slew: true },
   ttp: { g: "Odometry", l: "Turn to point", f: [xF, yF, faceF, timeF(1000)], pt: true, ev: "deg" },
-  stp: { g: "Odometry", l: "Swing to point", f: [xF, yF, faceF, sdirF, timeF(1200), exitF, maxF], pt: true, ev: "deg" },
-  pose: { g: "Odometry", l: "Drive to pose", f: [xF, yF, { ...aF, l: "End heading (°)" }, dirF, { k: "lead", l: "Lead (0–0.6)", kind: "num", d: 0.4, step: 0.05 }, timeF(2500), exitF, maxF, overF], pt: true, hd: true, ev: "in" },
-  dprof: { g: "Motion profiling", l: "Drive (profiled)", f: [distF, timeF(2000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }], ev: "in" },
-  tprof: { g: "Motion profiling", l: "Turn (profiled)", f: [aF, tdirF, timeF(1200), exitF, { k: "vmax", l: "Top speed °/s (0 = default)", kind: "num", d: 0, step: 10 }], ev: "deg" },
-  path: { g: "Pure pursuit", l: "Follow path", f: [{ k: "rev", l: "Drive backward", kind: "bool", d: false }, { k: "ramsete", l: "Use RAMSETE instead", kind: "bool", d: false }, timeF(4000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }, { k: "look", l: "Lookahead in (0 = default)", kind: "num", d: 0, step: 1 }], wps: true, ev: "in" },
+  stp: { g: "Odometry", l: "Swing to point", f: [xF, yF, faceF, sdirF, timeF(1200), exitF, maxF], pt: true, ev: "deg", zone: true },
+  pose: { g: "Odometry", l: "Drive to pose", f: [xF, yF, { ...aF, l: "End heading (°)" }, dirF, { k: "lead", l: "Lead (0–0.6)", kind: "num", d: 0.4, step: 0.05 }, timeF(2500), exitF, maxF, overF], pt: true, hd: true, ev: "in", zone: true, slew: true },
+  dprof: { g: "Motion profiling", l: "Drive (profiled)", f: [distF, timeF(2000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }], ev: "in", pacc: "in" },
+  tprof: { g: "Motion profiling", l: "Turn (profiled)", f: [aF, tdirF, timeF(1200), exitF, { k: "vmax", l: "Top speed °/s (0 = default)", kind: "num", d: 0, step: 10 }], ev: "deg", pacc: "deg" },
+  path: { g: "Pure pursuit", l: "Follow path", f: [{ k: "rev", l: "Drive backward", kind: "bool", d: false }, { k: "ramsete", l: "Use RAMSETE instead", kind: "bool", d: false }, timeF(4000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }, { k: "look", l: "Lookahead in (0 = default)", kind: "num", d: 0, step: 1 }], wps: true, ev: "in", pacc: "in" },
   reset: { g: "Localization", l: "Lidar reset", f: [{ k: "sF", l: "Front lidar", kind: "bool", d: true }, { k: "sB", l: "Back lidar", kind: "bool", d: false }, { k: "sL", l: "Left lidar", kind: "bool", d: false }, { k: "sR", l: "Right lidar", kind: "bool", d: false }] },
   action: { g: "Mechanisms + notes", l: "Action", f: [{ k: "code", l: "Code (runs here, in order)", kind: "code", d: "" }] },
   loop: { g: "Loops", l: "Repeat start", f: [{ k: "count", l: "Times to run the steps until Repeat end", kind: "num", d: 2, step: 1 }] },
@@ -134,37 +134,63 @@ function catmull(pts, spacing = 0.5) {
   return out;
 }
 
+// Top speed of a step's motion at `volts` (in/s for driving, deg/s for turning moves)
+function capFor(s, volts) {
+  const v = cfg.v * clamp(volts == null ? 12 : +volts, 0, 12) / 12;
+  switch (s.t) {
+    case "turn": return cfg.w * clamp(volts == null ? 12 : +volts, 0, 12) / 12;
+    case "swing": case "stp": return v / cfg.track * R2D;
+    case "curve": return v / (Math.abs(+s.r || 0.01) + cfg.track / 2) * R2D;
+  }
+  return v;
+}
+// A step's speed changes, in order, with the volts each one switches to
+function zonesOf(s) {
+  if (!TYPES[s.t] || !TYPES[s.t].zone || !s.zones) return [];
+  let m = s.max == null ? 12 : +s.max;
+  return s.zones.filter(z => +z.at > 0).map(z => ({ ...z, at: +z.at })).sort((a, b) => a.at - b.at)
+    .map(z => { m = z.max === "" || z.max == null ? m : clamp(+z.max, 0, 12); return { at: z.at, max: m, min: z.min === "" || z.min == null ? null : clamp(+z.min, 0, 12) }; });
+}
 function simulate(r) {
   const dt = 0.01;
   let x = r.start.x, y = r.start.y, h = r.start.h, t = 0;
   let si = -1, rev = false, traveled = 0, turned = 0, evs = [], evi = 0, tick_n = 0, t0 = 0, lim = 1e9, timedOut = false;
-  const frames = [{ t, x, y, h, si, rev }], starts = [], ends = [], marks = [], resets = [];
-  const rec = () => frames.push({ t, x, y, h, si, rev });
+  // speed state for the running step: zone list, current max volts, accel limits, last speeds
+  let zs = [], zi = 0, curMax = 12, curStep = null, unit = null, accL = cfg.a, decL = 2 * cfg.a, lastV = 0, lastW = 0, dTot = 0;
+  const prog = () => unit === "deg" ? turned : traveled;
+  const capNow = () => curStep && TYPES[curStep.t] && TYPES[curStep.t].zone ? capFor(curStep, curMax) : null;
+  const frames = [{ t, x, y, h, si, rev, v: 0, w: 0, d: 0, p: 0, c: null }], starts = [], ends = [], marks = [], resets = [];
+  const rec = () => frames.push({ t, x, y, h, si, rev, v: lastV, w: lastW, d: dTot, p: prog(), c: capNow() });
   const out = () => { if (t - t0 >= lim) { timedOut = true; return true; } return false; };
   function tick(dx, dy, dh) {
     x += dx; y += dy; h += dh; t += dt;
-    traveled += Math.hypot(dx, dy); turned += Math.abs(dh);
-    while (evi < evs.length && (evs[evi].unit === "in" ? traveled : turned) >= evs[evi].at) { marks.push({ x, y, si, kind: "ev", ev: evs[evi] }); evi++; }
+    const ds = Math.hypot(dx, dy);
+    traveled += ds; turned += Math.abs(dh); dTot += ds; lastV = ds / dt; lastW = Math.abs(dh) / dt;
+    while (evi < evs.length && (evs[evi].unit === "in" ? traveled : turned) >= evs[evi].at) { marks.push({ x, y, si, kind: "ev", ev: evs[evi], fi: frames.length }); evi++; }
+    while (zi < zs.length && prog() >= zs[zi].at) { curMax = zs[zi].max; marks.push({ x, y, si, kind: "zone", z: zs[zi], fi: frames.length }); zi++; }
     if (++tick_n % 2 === 0) rec();
   }
   const vcap = m => cfg.v * clamp(m == null ? 12 : m, 0, 12) / 12;
-  function straight(dist, vc, chained) {
+  const capF = s => () => capFor(s, curMax);
+  function straight(dist, vcf, chained) {
     const sg = Math.sign(dist) || 1, L = Math.abs(dist); let s = 0, v = 0; rev = sg < 0;
+    const stopA = Math.min(cfg.a, decL);
     while (s < L - 0.02) {
       if (out()) break;
-      const target = Math.min(vc, chained ? vc : Math.sqrt(2 * cfg.a * (L - s)) + 1);
-      v = v < target ? Math.min(target, v + cfg.a * dt) : target;
+      const vc = vcf();
+      const target = Math.min(vc, chained ? vc : Math.sqrt(2 * stopA * (L - s)) + 1);
+      v = v < target ? Math.min(target, v + accL * dt) : Math.max(target, v - decL * dt);
       const ds = Math.min(Math.max(v, 2) * dt, L - s); s += ds;
       tick(sg * ds * Math.sin(h * D2R), sg * ds * Math.cos(h * D2R), 0);
     }
   }
-  function rotateTo(target, wc) {
-    let w = 0; const alpha = 1800;
+  function rotateTo(target, wcf, alpha = 1800) {
+    let w = 0;
     while (Math.abs(target - h) > 0.2) {
       if (out()) break;
       const rem = Math.abs(target - h), sg = Math.sign(target - h);
-      const wt = Math.min(wc, Math.sqrt(2 * alpha * rem) + 5);
-      w = w < wt ? Math.min(wt, w + alpha * dt) : wt;
+      const wt = Math.min(wcf(), Math.sqrt(2 * alpha * rem) + 5);
+      w = w < wt ? Math.min(wt, w + alpha * dt) : Math.max(wt, w - 1.5 * alpha * dt);
       tick(0, 0, sg * Math.min(w * dt, rem));
     }
   }
@@ -172,31 +198,31 @@ function simulate(r) {
     const vx = x - px, vy = y - py, c = Math.cos(dh * D2R), s = Math.sin(dh * D2R);
     return [px + vx * c + vy * s, py - vx * s + vy * c];
   }
-  function pivotTurn(target, pxFn, wc) {
-    let w = 0; const alpha = 900;
+  function pivotTurn(target, pxFn, wcf, alpha = 900) {
+    let w = 0;
     while (Math.abs(target - h) > 0.2) {
       if (out()) break;
       const rem = Math.abs(target - h), sg = Math.sign(target - h);
-      const wt = Math.min(wc, Math.sqrt(2 * alpha * rem) + 5);
-      w = w < wt ? Math.min(wt, w + alpha * dt) : wt;
+      const wt = Math.min(wcf(), Math.sqrt(2 * alpha * rem) + 5);
+      w = w < wt ? Math.min(wt, w + alpha * dt) : Math.max(wt, w - 1.5 * alpha * dt);
       const dh = sg * Math.min(w * dt, rem), [px, py] = pxFn();
       const [nx, ny] = rotAbout(px, py, dh);
       tick(nx - x, ny - y, dh);
     }
   }
-  function swingTo(target, driveDir, maxV) {
+  function swingTo(target, driveDir, wcf) {
     const turnLeft = target < h, holdLeft = driveDir > 0 ? turnLeft : !turnLeft, half = cfg.track / 2;
     rev = driveDir < 0;
-    const wc = vcap(maxV) / cfg.track * R2D;
     pivotTurn(target, () => {
       const rx = Math.cos(h * D2R), ry = -Math.sin(h * D2R), s = holdLeft ? -1 : 1;
       return [x + s * half * rx, y + s * half * ry];
-    }, wc);
+    }, wcf);
   }
-  function chase(getT, dir, vc, overturn, chained) {
+  function chase(getT, dir, vcf, overturn, chained) {
     let v = 0, best = 1e9; rev = dir < 0;
     for (;;) {
       if (out()) break;
+      const vc = vcf();
       const T = getT(), dist = Math.hypot(T.ex - x, T.ey - y);
       if (dist < (chained ? 3 : 0.5)) break;
       if (dist > best + 0.4 && dist < 4) break;     // passed it
@@ -205,7 +231,7 @@ function simulate(r) {
       const e = wrap180(b - h);
       let sc = Math.cos(e * D2R); if (!overturn && Math.abs(e) > 90) sc = 0;
       const vt = Math.min(vc, chained ? vc : Math.max(5, 2.4 * dist)) * Math.max(sc, 0);
-      v = v < vt ? Math.min(vt, v + cfg.a * dt) : vt;
+      v = v < vt ? Math.min(vt, v + accL * dt) : vt;
       const w = dist < 2 ? 0 : clamp(e * 7, -cfg.w, cfg.w);
       const ds = v * dt * dir;
       if (v < 0.01 && Math.abs(w) < 0.01) break;
@@ -227,8 +253,8 @@ function simulate(r) {
       const hf = h + (reverse ? 180 : 0), dx = P[li].x - x, dy = P[li].y - y, Ld = Math.max(Math.hypot(dx, dy), 0.5);
       const lr = dx * Math.cos(hf * D2R) - dy * Math.sin(hf * D2R);
       const k = 2 * lr / (Ld * Ld);
-      const vt = Math.min(vc, Math.sqrt(2 * cfg.a * Math.max(remaining, endD)) + 2, Math.sqrt(120 / Math.max(Math.abs(k), 1e-3)));
-      v = v < vt ? Math.min(vt, v + cfg.a * dt) : vt;
+      const vt = Math.min(vc, Math.sqrt(2 * accL * Math.max(remaining, endD)) + 2, Math.sqrt(120 / Math.max(Math.abs(k), 1e-3)));
+      v = v < vt ? Math.min(vt, v + accL * dt) : vt;
       const ds = Math.max(v, 3) * dt;
       tick(ds * Math.sin(hf * D2R), ds * Math.cos(hf * D2R), clamp(ds * k * R2D, -cfg.w * dt, cfg.w * dt));
     }
@@ -245,27 +271,34 @@ function simulate(r) {
     si = i; traveled = 0; turned = 0; evi = 0; timedOut = false; t0 = t;
     lim = s.time ? s.time / 1000 : 1e9;
     evs = (T.ev && s.ev ? s.ev : []).map(e => ({ ...e, at: +e.at || 0, unit: T.ev })).sort((a, b) => a.at - b.at);
+    // speed changes part-way through, and this motion's accel/decel limits
+    curStep = s; unit = T.ev || null; curMax = s.max == null ? 12 : clamp(+s.max, 0, 12); zi = 0;
+    zs = zonesOf(s); accL = cfg.a; decL = 2 * cfg.a;
+    if (T.slew) { if (+s.up > 0) accL = Math.min(cfg.a, cfg.v * 1000 / +s.up); if (+s.dn > 0) decL = Math.min(2 * cfg.a, cfg.v * 1000 / +s.dn); }
+    if (T.pacc === "in" && +s.pacc > 0) accL = decL = +s.pacc;
+    const angA = T.pacc === "deg" && +s.pacc > 0 ? +s.pacc : 1800;
+    lastV = 0; lastW = 0;
     starts[i] = { x, y, h }; rec();
     const chained = s.exit === false;
+    const vcf = capF(s);
     switch (s.t) {
-      case "drive": straight(+s.dist || 0, vcap(s.max), chained); break;
-      case "dprof": straight(+s.dist || 0, s.vmax > 0 ? +s.vmax : cfg.v * 0.8, chained); break;
-      case "turn": rotateTo(turnTarget(+s.a || 0, +s.tdir), cfg.w * clamp(s.max, 0, 12) / 12); break;
-      case "tprof": rotateTo(turnTarget(+s.a || 0, +s.tdir), s.vmax > 0 ? +s.vmax : 360); break;
-      case "swing": swingTo(shortest(+s.a || 0), +s.sdir || 1, s.max); break;
-      case "stp": { let b = Math.atan2(s.x - x, s.y - y) * R2D + (s.dir < 0 ? 180 : 0); swingTo(shortest(b), +s.sdir || 1, s.max); break; }
-      case "ttp": { let b = Math.atan2(s.x - x, s.y - y) * R2D + (s.dir < 0 ? 180 : 0); rotateTo(shortest(b), cfg.w); break; }
+      case "drive": straight(+s.dist || 0, vcf, chained); break;
+      case "dprof": straight(+s.dist || 0, () => s.vmax > 0 ? +s.vmax : cfg.v * 0.8, chained); break;
+      case "turn": rotateTo(turnTarget(+s.a || 0, +s.tdir), vcf); break;
+      case "tprof": rotateTo(turnTarget(+s.a || 0, +s.tdir), () => s.vmax > 0 ? +s.vmax : 360, angA); break;
+      case "swing": swingTo(shortest(+s.a || 0), +s.sdir || 1, vcf); break;
+      case "stp": { let b = Math.atan2(s.x - x, s.y - y) * R2D + (s.dir < 0 ? 180 : 0); swingTo(shortest(b), +s.sdir || 1, vcf); break; }
+      case "ttp": { let b = Math.atan2(s.x - x, s.y - y) * R2D + (s.dir < 0 ? 180 : 0); rotateTo(shortest(b), () => cfg.w); break; }
       case "curve": {
         const tgt = shortest(+s.a || 0), R = +s.r || 0.01, dlt = tgt - h;
         rev = !((R > 0 && dlt > 0) || (R < 0 && dlt < 0));
-        const wc = vcap(s.max) / (Math.abs(R) + cfg.track / 2) * R2D;
         const rx = Math.cos(h * D2R), ry = -Math.sin(h * D2R), cxp = x + R * rx, cyp = y + R * ry;
-        pivotTurn(tgt, () => [cxp, cyp], wc); break;
+        pivotTurn(tgt, () => [cxp, cyp], vcf, Math.min(900, accL / (Math.abs(R) + cfg.track / 2) * R2D)); break;
       }
-      case "ptp": chase(() => ({ ex: s.x, ey: s.y, cx: s.x, cy: s.y }), +s.dir || 1, vcap(s.max), !!s.over, chained); break;
+      case "ptp": chase(() => ({ ex: s.x, ey: s.y, cx: s.x, cy: s.y }), +s.dir || 1, vcf, !!s.over, chained); break;
       case "pose": {
         const add = s.dir < 0 ? 180 : 0, lead = clamp(+s.lead || 0, 0, 0.6);
-        chase(() => { const hyp = Math.hypot(s.x - x, s.y - y); return { ex: s.x, ey: s.y, cx: s.x - hyp * Math.sin((+s.a + add) * D2R) * lead, cy: s.y - hyp * Math.cos((+s.a + add) * D2R) * lead }; }, +s.dir || 1, vcap(s.max), !!s.over, chained);
+        chase(() => { const hyp = Math.hypot(s.x - x, s.y - y); return { ex: s.x, ey: s.y, cx: s.x - hyp * Math.sin((+s.a + add) * D2R) * lead, cy: s.y - hyp * Math.cos((+s.a + add) * D2R) * lead }; }, +s.dir || 1, vcf, !!s.over, chained);
         break;
       }
       case "path": pursue([{ x, y }, ...(s.pts || [])], !!s.rev, s.vmax > 0 ? +s.vmax : cfg.v * 0.8, s.look > 0 ? +s.look : 12); break;
@@ -273,8 +306,9 @@ function simulate(r) {
       case "reset": resets.push({ si: i, x, y, h, s }); break;
       case "action": marks.push({ x, y, si: i, kind: "act" }); break;
     }
-    while (evi < evs.length) { marks.push({ x, y, si: i, kind: "ev", ev: evs[evi], late: true }); evi++; }
-    rec(); ends[i] = { t, x, y, h, timedOut, dur: t - t0 };
+    while (evi < evs.length) { marks.push({ x, y, si: i, kind: "ev", ev: evs[evi], late: true, fi: frames.length }); evi++; }
+    lastV = 0; lastW = 0; rec(); ends[i] = { t, x, y, h, timedOut, dur: t - t0, prog: prog(), unit, zLate: zs.length - zi };
+    curStep = null; unit = null;
   };
   // walk the steps; Repeat start / Repeat end jump back until the count runs out
   const stack = []; let pc = 0, guard = 0;
@@ -299,7 +333,7 @@ function poseAt(t) {
   if (t >= fr[hi].t) return fr[hi];
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fr[m].t <= t) lo = m; else hi = m; }
   const a = fr[lo], b = fr[hi], u = (t - a.t) / Math.max(b.t - a.t, 1e-6);
-  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, h: a.h + (b.h - a.h) * u, si: a.si };
+  return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, h: a.h + (b.h - a.h) * u, si: a.si, v: a.v + (b.v - a.v) * u, w: a.w + (b.w - a.w) * u, d: a.d + (b.d - a.d) * u };
 }
 
 // ---------------------------------------------------------------------------
@@ -318,9 +352,9 @@ function tail(s, extra = []) {
   return list;
 }
 const wayName = w => w > 0 ? "clockwise" : "counterclockwise";
-function genCall(s, st) {
+function genCall(s, st, o = {}) {
   switch (s.t) {
-    case "drive": return `driveTo(${args([A(num(s.dist)), A(num(s.time)), ...tail(s)])});`;
+    case "drive": return `driveTo(${args([A(o.dist != null ? o.dist : num(s.dist)), A(num(s.time)), ...tail(s)])});`;
     case "turn": return `turnToAngle(${args([A(num(s.a)), ...(+s.tdir ? [A(wayName(+s.tdir))] : []), A(num(s.time)), ...tail(s)])});`;
     case "swing": return `swing(${args([A(`normalizeTarget(${num(s.a)})`), A(num(s.sdir || 1)), A(num(s.time)), ...tail(s)])});`;
     case "curve": return `curveCircle(${args([A(num(s.a)), A(num(s.r)), A(num(s.time)), ...tail(s)])});`;
@@ -368,7 +402,11 @@ function genCode(r) {
     }
     const call = genCall(s, sim.starts[i] || r.start);
     const evs = T.ev && s.ev && s.ev.length ? s.ev.slice().sort((a, b) => (+a.at) - (+b.at)) : [];
-    if (evs.length) {
+    const pre = speedSetup(s, T), zs = zonesOf(s).filter(z => s.t !== "drive" || z.at < Math.abs(+s.dist || 0));
+    pre.forEach(l => L.push(ind + l));
+    const resetAfter = pre.length > 0 || zs.some(z => z.min != null);
+    if (zs.length) genZoned(s, T, sim.starts[i] || r.start, zs, evs, ind, L);
+    else if (evs.length) {
       L.push(`${ind}runAsync([] { ${call} });`);
       evs.forEach(e => {
         L.push(`${ind}${T.ev === "in" ? "waitUntilTraveled" : "waitUntilTurned"}(${num(+e.at || 0)});${e.note ? "  // " + comment(e.note) : ""}`);
@@ -376,10 +414,61 @@ function genCode(r) {
       });
       L.push(`${ind}waitForMotion();`);
     } else call.split("\n").forEach(l => L.push(ind + l));
+    if (resetAfter) L.push(`${ind}speed::reset();`);
   });
   while (depth-- > 0) { ind = ind.slice(2); L.push(ind + "}  // Repeat end missing: added here"); }
   L.push("}");
   return L.join("\n");
+}
+// speed::slew / accel lines that go before a motion (its speed profile)
+const slewOf = ms => +ms > 0 ? 120 / +ms : 24;     // ms to go 0 -> 12 V  ->  volts per 10 ms loop
+function speedSetup(s, T) {
+  const L = [];
+  if (T.slew && (+s.up > 0 || +s.dn > 0)) {
+    const d = [+s.up > 0 ? `0->12 V in ${num(s.up, 0)} ms` : "no accel limit", +s.dn > 0 ? `12->0 V in ${num(s.dn, 0)} ms` : "no decel limit"];
+    L.push(`speed::slew(${num(slewOf(s.up), 3)}, ${num(slewOf(s.dn), 3)});  // ${d.join(", ")}`);
+  }
+  if (T.pacc && +s.pacc > 0) L.push(T.pacc === "deg" ? `speed::turnAccel(${num(s.pacc)});  // deg/s^2` : `speed::accel(${num(s.pacc)});  // in/s^2`);
+  return L;
+}
+// A motion whose max/min volts change part-way through: split it where they change
+function genZoned(s, T, st, zs, evs, ind, L) {
+  const cm = t => String(t).replace(/[\r\n]+/g, " ").trim();
+  const n = zs.length, maxK = k => k === 0 ? (s.max == null ? 12 : +s.max) : zs[k - 1].max;
+  const exitK = k => k === n ? s.exit !== false : false;
+  const unitW = T.ev === "in" ? "speed::waitTraveled" : "speed::waitTurned", u = T.ev === "in" ? "in" : "deg";
+  L.push(`${ind}speed::mark();  // speed changes at ${zs.map(z => `${num(z.at)} ${u} -> ${num(z.max)} V${z.min != null ? ` (min ${num(z.min)} V)` : ""}`).join(", ")}`);
+  if (s.t === "drive") {
+    // driveTo chains natively: exit = false keeps full power right up to the split
+    const sg = Math.sign(+s.dist) || 1, D = Math.abs(+s.dist), ch = [];
+    for (let k = 0; k <= n; k++) {
+      if (k > 0 && zs[k - 1].min != null) ch.push(`speed::minVolts(${num(zs[k - 1].min)});`);
+      const end = k < n ? zs[k].at : D;
+      ch.push(genCall({ ...s, max: maxK(k), exit: exitK(k) }, st, { dist: k === 0 ? num(sg * end) : `speed::to(${num(sg * end)})` }));
+    }
+    if (!evs.length) { ch.forEach(l => L.push(ind + l)); return; }
+    L.push(`${ind}runAsync([] {`); ch.forEach(l => L.push(`${ind}  ${l}`)); L.push(`${ind}});`);
+    evs.forEach(e => {
+      L.push(`${ind}${unitW}(${num(+e.at || 0)});${e.note ? "  // " + cm(e.note) : ""}`);
+      String(e.code || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => L.push(ind + l));
+    });
+    L.push(`${ind}waitForMotion();`);
+    return;
+  }
+  // everything else: run a piece async, end it at the split, start the next piece
+  const seg = k => genCall({ ...s, max: maxK(k), exit: exitK(k) }, st);
+  const items = [...zs.map((z, k) => ({ at: z.at, k: k + 1, z })), ...evs.map(e => ({ at: +e.at || 0, e }))].sort((a, b) => a.at - b.at || (a.z ? -1 : 1));
+  L.push(`${ind}runAsync([] { ${seg(0)} });`);
+  let blocking = false;
+  items.forEach((it, j) => {
+    L.push(`${ind}${unitW}(${num(it.at)});${it.e && it.e.note ? "  // " + cm(it.e.note) : ""}`);
+    if (it.e) { String(it.e.code || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => L.push(ind + l)); return; }
+    L.push(`${ind}speed::handoff();`);
+    if (it.z.min != null) L.push(`${ind}speed::minVolts(${num(it.z.min)});`);
+    if (j === items.length - 1) { L.push(ind + seg(it.k)); blocking = true; }
+    else L.push(`${ind}runAsync([] { ${seg(it.k)} });`);
+  });
+  if (!blocking) L.push(`${ind}waitForMotion();`);
 }
 function genPreview(r) {
   const fn = (r.fn || "auton_1").replace(/[^A-Za-z0-9_]/g, "_"), name = "PATH_" + fn.toUpperCase();
@@ -674,6 +763,11 @@ function rebuildOverlay() {
   });
   // actions + timed events
   sim.marks.forEach(m => {
+    if (m.kind === "zone") {
+      const d = new THREE.Mesh(new THREE.CircleGeometry(0.95, 16), MB(0x38bdf8, { depthTest: false })); d.position.set(m.x, m.y, 0.56); d.renderOrder = 7; overlay.add(d);
+      if (m.si === sel) { const lb = makeLabel(`${num(m.z.max, 1)} V`, "#0b0d0f", 22, "#38bdf8"); lb.position.set(m.x - 3.2, m.y - 2.6, 1); overlay.add(lb); }
+      return;
+    }
     const d = new THREE.Mesh(new THREE.CircleGeometry(1.05, 4), MB(0xfbbf24, { depthTest: false })); d.position.set(m.x, m.y, 0.55); d.renderOrder = 7; overlay.add(d);
   });
   // ghost of the selected step's end pose + its lidar beams
@@ -916,11 +1010,90 @@ function recompute(live) {
   sim = simulate(cur);
   if (!playing && !live) playT = sel >= 0 && sim.ends[sel] ? sim.ends[sel].t : 0;
   if (live && drag) playT = drag.si != null && sim.ends[drag.si] ? sim.ends[drag.si].t : 0;
+  if (live && !spDrag) setTimeout(drawStepChart, 0);
   rebuildOverlay(); updateTimeline(); updateRobotPose(); renderStepsMeta();
   if (activeTab === "code") renderCode();
 }
+
+// ---- whole-route speed graph (under the field) --------------------------------
+let rcMode = "d", rcOn = true, rcHover = null;
+try { rcOn = localStorage.getItem("rs.spd") !== "0"; rcMode = localStorage.getItem("rs.spdx") === "t" ? "t" : "d"; } catch (e) {}
+function setRouteChart(on) {
+  rcOn = on; $("spd").hidden = !on; $("spdBtn").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("rs.spd", on ? "1" : "0"); } catch (e) {}
+  drawRouteChart();
+}
+function drawRouteChart() {
+  const cv = $("spdCv"); if (!cv || !rcOn || !sim) return;
+  const W = cv.clientWidth, H = cv.clientHeight, dpr = window.devicePixelRatio || 1; if (!W || !H) return;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const fr = sim.frames, byT = rcMode === "t", key = f => byT ? f.t : f.d;
+  const xEnd = Math.max(key(fr[fr.length - 1]) || 0, byT ? 1 : 12);
+  const vTop = Math.max(cfg.v, ...fr.map(f => f.v)) * 1.08;
+  const L = 32, R = 16, Tp = 8, B = 20, pw = W - L - R, ph = H - Tp - B;
+  const X = v => L + v / xEnd * pw, Y = v => Tp + ph - v / vTop * ph;
+  cv._map = { L, pw, xEnd };
+  g.font = "10.5px JetBrains Mono, monospace";
+  // step bands: selected step highlighted, step numbers along the top
+  cur.steps.forEach((s, i) => {
+    const a = sim.starts[i], e = sim.ends[i]; if (!e || !(e.dur > 0.005)) return;
+    const f0 = fr.find(f => f.si === i); if (!f0) return;
+    const x0 = X(key(f0)), x1 = X(byT ? e.t : (fr.filter(f => f.si === i).pop() || f0).d);
+    if (i === sel) { g.fillStyle = "rgba(56,189,248,.16)"; g.fillRect(x0, Tp, Math.max(x1 - x0, 2), ph); }
+    g.strokeStyle = "rgba(255,255,255,.07)"; g.beginPath(); g.moveTo(Math.round(x0) + 0.5, Tp); g.lineTo(Math.round(x0) + 0.5, Tp + ph); g.stroke();
+    if (x1 - x0 > 14 || i === sel) { g.fillStyle = i === sel ? "#38bdf8" : "#7a828c"; g.textAlign = "left"; g.textBaseline = "top"; g.fillText(String(i + 1), x0 + 3, Tp + 2); }
+  });
+  // axes
+  g.strokeStyle = "rgba(255,255,255,.10)"; g.fillStyle = "#8a929b"; g.textAlign = "right"; g.textBaseline = "middle";
+  const nice = r => { const m = 10 ** Math.floor(Math.log10(r)), n = r / m; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * m; };
+  const yS = nice(vTop / 3), xS = nice(xEnd / 8);
+  for (let v = 0; v <= vTop; v += yS) { g.beginPath(); g.moveTo(L, Math.round(Y(v)) + 0.5); g.lineTo(L + pw, Math.round(Y(v)) + 0.5); g.stroke(); g.fillText(num(v, 0), L - 5, Y(v)); }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let v = 0; v <= xEnd + 1e-6; v += xS) g.fillText(num(v, 0), X(v), Tp + ph + 4);
+  g.textAlign = "right"; g.fillText(byT ? "s" : "in", W - 2, Tp + ph + 4);
+  // max-volt caps for driving steps (dashed)
+  g.setLineDash([4, 4]); g.strokeStyle = "rgba(230,232,234,.45)"; g.lineWidth = 1.2; g.beginPath();
+  let pen = false;
+  fr.forEach(f => { const s = cur.steps[f.si], T = s && TYPES[s.t]; if (f.c == null || !T || T.ev !== "in") { pen = false; return; } const x = X(key(f)), y = Y(f.c); if (!pen) { g.moveTo(x, y); pen = true; } else g.lineTo(x, y); });
+  g.stroke(); g.setLineDash([]);
+  // speed, coloured by direction
+  g.lineWidth = 2; g.lineJoin = "round";
+  const colOf = f => f.si === sel ? "#38bdf8" : f.rev ? "#ff8a3d" : "#8be04e";
+  for (let k = 1; k < fr.length;) {
+    const c = colOf(fr[k]); g.strokeStyle = c; g.beginPath(); g.moveTo(X(key(fr[k - 1])), Y(fr[k - 1].v));
+    while (k < fr.length && colOf(fr[k]) === c) { g.lineTo(X(key(fr[k])), Y(fr[k].v)); k++; }
+    g.stroke();
+  }
+  // action and speed-change ticks
+  sim.marks.forEach(m => {
+    if (m.kind === "act") return; const f = sim.frames[Math.min(m.fi, sim.frames.length - 1)]; if (!f) return;
+    g.fillStyle = m.kind === "zone" ? "#38bdf8" : "#fbbf24"; g.fillRect(X(key(f)) - 1, Tp + ph - 7, 2, 7);
+  });
+  // playhead
+  const p = poseAt(playT), px = X(byT ? playT : p.d || 0);
+  g.strokeStyle = "#ffffff"; g.lineWidth = 1; g.beginPath(); g.moveTo(Math.round(px) + 0.5, Tp); g.lineTo(Math.round(px) + 0.5, Tp + ph); g.stroke();
+  g.fillStyle = "#ffffff"; g.beginPath(); g.arc(px, Y(p.v || 0), 3.5, 0, Math.PI * 2); g.fill();
+  const rd = $("spdRead");
+  if (rd) {
+    const f = rcHover != null ? frameAtX(rcHover) : null, q = f || p, s = cur.steps[q.si];
+    rd.textContent = `${f ? "" : "now  "}${num(q.d || 0, 1)} in · ${num(q.t != null && f ? q.t : playT, 2)} s · ${num(q.v || 0, 0)} in/s${q.w > 1 ? ` · ${num(q.w, 0)} °/s` : ""}${s ? ` · step ${q.si + 1} ${TYPES[s.t] ? TYPES[s.t].l.toLowerCase() : ""}` : ""}`;
+  }
+}
+function frameAtX(mx) {
+  const cv = $("spdCv"), m = cv && cv._map; if (!m || !sim) return null;
+  const v = clamp((mx - m.L) / m.pw, 0, 1) * m.xEnd, byT = rcMode === "t";
+  let lo = 0, hi = sim.frames.length - 1;
+  while (hi - lo > 1) { const md = (lo + hi) >> 1; if ((byT ? sim.frames[md].t : sim.frames[md].d) <= v) lo = md; else hi = md; }
+  // in distance mode a turn in place keeps d still: take the first frame that reaches it
+  return sim.frames[lo];
+}
 function changed() { recompute(); renderStepList(); renderInspector(); scheduleSave(); }
-function defaultsFor(t) { const o = { id: uid(), t, note: "" }; TYPES[t].f.forEach(f => o[f.k] = f.d); if (TYPES[t].ev) o.ev = []; return o; }
+function defaultsFor(t) {
+  const o = { id: uid(), t, note: "" }, T = TYPES[t]; T.f.forEach(f => o[f.k] = f.d); if (T.ev) o.ev = [];
+  if (T.zone) o.zones = []; if (T.slew) { o.up = 0; o.dn = 0; } if (T.pacc) o.pacc = 0;
+  return o;
+}
 function insertStep(t, at) {
   pushUndo();
   const s = defaultsFor(t), base = sel >= 0 && sim.ends[sel] ? sim.ends[sel] : { ...cur.start };
@@ -1017,8 +1190,8 @@ function renderStepList() {
 function renderStepsMeta() {
   cur.steps.forEach((s, i) => {
     const el = $("meta" + i), e = sim && sim.ends[i]; if (!el || !e) return;
-    const evn = (s.ev || []).length;
-    el.innerHTML = `${e.dur > 0.005 ? e.dur.toFixed(2) + " s" : ""}${evn ? `<br>${evn} action${evn > 1 ? "s" : ""}` : ""}${e.timedOut ? "<br><b>times out</b>" : ""}`;
+    const evn = (s.ev || []).length, zn = zonesOf(s).length, sp = (+s.up > 0 || +s.dn > 0 || +s.pacc > 0);
+    el.innerHTML = `${e.dur > 0.005 ? e.dur.toFixed(2) + " s" : ""}${evn ? `<br>${evn} action${evn > 1 ? "s" : ""}` : ""}${zn || sp ? `<br>${zn ? `${zn} speed chg` : "ramp"}` : ""}${e.timedOut ? "<br><b>times out</b>" : ""}`;
   });
 }
 function renderStartFields() {
@@ -1050,6 +1223,7 @@ function renderInspector() {
   if (T.ev) {
     html += `<div class="sec"><h3>Actions during this move</h3>${(s.ev || []).map((e, i) => `<div class="ev"><label class="f">After ${evUnit}<input type="number" step="1" data-ea="${i}" value="${esc(e.at)}"></label><div><textarea rows="2" data-ec="${i}" spellcheck="false" placeholder="cascade_pid(300);">${esc(e.code || "")}</textarea><input type="text" data-en="${i}" value="${esc(e.note || "")}" placeholder="note" style="margin-top:4px"></div><button class="btn dng" data-edel="${i}" aria-label="Remove action" style="margin-top:17px">×</button></div>`).join("")}<button class="btn" id="eAdd">Add action at a distance</button><p class="hint">Runs the move with runAsync(), waits until it has ${T.ev === "in" ? "travelled" : "turned"} that far, runs your code, then waits for the move to finish.</p></div>`;
   }
+  if (T.zone || T.slew || T.pacc) html += speedSection(s, T);
   const e = sim.ends[sel];
   if (e) html += `<p class="hint">Ends at (${num(e.x, 1)}, ${num(e.y, 1)}) heading ${num(wrap180(e.h), 0)}° after ${e.dur.toFixed(2)} s.</p>${e.timedOut ? `<p class="warnline">Runs out of time before it finishes: raise the time limit or the speed.</p>` : ""}`;
   html += `</div>`;
@@ -1070,6 +1244,128 @@ function renderInspector() {
   box.querySelectorAll("[data-ec]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.ev[+el.dataset.ec].code = el.value; changed(); }));
   box.querySelectorAll("[data-en]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.ev[+el.dataset.en].note = el.value; changed(); }));
   box.querySelectorAll("[data-edel]").forEach(el => el.addEventListener("click", () => { pushUndo(); s.ev.splice(+el.dataset.edel, 1); changed(); }));
+  if (T.zone || T.slew || T.pacc) wireSpeedSection(s, T, box);
+}
+
+// ---- per-step speed section: chart + speed changes + accel ramps ----------------
+function speedSection(s, T) {
+  const u = T.ev === "in" ? "in" : "°", su = T.ev === "in" ? "in/s" : "°/s";
+  let h = `<div class="sec"><h3>Speed profile</h3><div class="chartbox"><canvas id="spStep" height="170" aria-label="Speed against ${T.ev === "in" ? "distance" : "angle"} for this step"></canvas><div class="chartread" id="spStepRead"></div></div>`;
+  h += `<p class="legendline"><span><i style="background:var(--accent)"></i>simulated ${su}</span>${T.zone ? `<span><i class="dash"></i>max volts</span><span><i style="background:var(--sel);border-radius:50%;width:8px;height:8px"></i>drag to change</span>` : ""}${T.ev ? `<span><i style="background:#fbbf24;width:3px"></i>action</span>` : ""}</p>`;
+  if (T.zone) {
+    const zs = s.zones || [];
+    h += `<div style="margin-top:8px">${zs.map((z, i) => `<div class="zrow"><label class="f">After ${u}<input type="number" step="1" data-za="${i}" value="${esc(z.at)}"></label><label class="f">Max V<input type="number" step="0.5" min="0" max="12" data-zm="${i}" value="${esc(z.max ?? "")}"></label><label class="f">Min V<input type="number" step="0.5" min="0" max="12" data-zn="${i}" value="${esc(z.min ?? "")}" placeholder="same"></label><button class="btn dng" data-zdel="${i}" aria-label="Remove speed change" style="margin-top:17px">×</button></div>`).join("")}`;
+    h += `<button class="btn" id="zAdd">Add speed change</button></div>`;
+    const e = sim.ends[sel], late = e && e.zLate ? zonesOf(s).slice(-e.zLate) : [];
+    if (late.length) h += `<p class="warnline">The move ends after ${num(e.prog, 1)} ${u}, before the change at ${late.map(z => num(z.at, 1) + " " + u).join(", ")}.</p>`;
+    h += `<p class="hint">After the robot has ${T.ev === "in" ? "driven" : "turned"} that far, max volts switch (and min volts, RW's <code>min_output</code>, if you set one; RW only uses it while a motion chains). Click the chart to add one, drag the dots to move them, double-click a dot to remove it.</p>`;
+  }
+  if (T.slew) {
+    h += `<div class="grid2" style="margin-top:8px"><label class="f">Ramp up: ms to full power<input type="number" step="50" min="0" id="spUp" value="${esc(+s.up || 0)}" placeholder="0"></label><label class="f">Ramp down: ms from full power<input type="number" step="50" min="0" id="spDn" value="${esc(+s.dn || 0)}" placeholder="0"></label></div>`;
+    h += `<p class="hint">0 keeps the robot's own slew (robot-config.cpp). Longer ramps are gentler starts and stops (less wheel slip, steadier stacks); they become <code>speed::slew()</code> for this move only.</p>`;
+  }
+  if (T.pacc) {
+    h += `<div class="grid2" style="margin-top:8px"><label class="f">Acceleration ${T.pacc === "deg" ? "°/s²" : "in/s²"}<input type="number" step="${T.pacc === "deg" ? 50 : 10}" min="0" id="spAcc" value="${esc(+s.pacc || 0)}"></label></div>`;
+    h += `<p class="hint">0 keeps <code>${T.pacc === "deg" ? "profile_turn_accel" : "profile_max_accel"}</code> from robot-config.cpp. Lower is a softer ramp up and down.</p>`;
+  }
+  return h + `</div>`;
+}
+function stepSeries(i) {
+  // this step's frames as [progress, speed, cap] in its own units
+  const T = TYPES[cur.steps[i].t], ang = T.ev === "deg";
+  return sim.frames.filter(f => f.si === i).map(f => ({ p: f.p, v: ang ? f.w : f.v, c: f.c, t: f.t }));
+}
+let spDrag = null;
+function drawStepChart() {
+  const cv = $("spStep"); if (!cv || sel < 0) return;
+  const s = cur.steps[sel], T = TYPES[s.t], ang = T.ev === "deg";
+  const W = cv.clientWidth || 340, H = 170, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(k).trim() || "#888";
+  const ink3 = col("--ink3"), line = col("--line"), acc = col("--accent"), selc = "#38bdf8";
+  const ser = stepSeries(sel), e = sim.ends[sel], zs = zonesOf(s);
+  const pEnd = Math.max(e ? e.prog : 0, ...zs.map(z => z.at), s.t === "drive" ? Math.abs(+s.dist || 0) : 0, ang ? 30 : 6);
+  const vTop = Math.max(T.zone ? capFor(s, 12) : 0, ...ser.map(q => q.v), 10) * 1.08;
+  const L = 34, R = 26, Tp = 18, B = 20, pw = W - L - R, ph = H - Tp - B;
+  const X = p => L + p / pEnd * pw, Y = v => Tp + ph - v / vTop * ph;
+  cv._map = { L, R, Tp, B, pw, ph, pEnd, vTop, X, Y };
+  g.clearRect(0, 0, W, H); g.font = "10.5px JetBrains Mono, monospace"; g.fillStyle = ink3; g.strokeStyle = line; g.lineWidth = 1;
+  // grid + axes
+  const step = v => { const r = v / 4, m = 10 ** Math.floor(Math.log10(r)), n = r / m; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * m; };
+  const yS = step(vTop), xS = step(pEnd);
+  g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = 0; v <= vTop; v += yS) { g.beginPath(); g.moveTo(L, Y(v) + 0.5); g.lineTo(L + pw, Y(v) + 0.5); g.stroke(); g.fillText(num(v, 0), L - 5, Y(v)); }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let p = 0; p <= pEnd + 1e-6; p += xS) g.fillText(num(p, 0), X(p), Tp + ph + 5);
+  g.textAlign = "left"; g.textBaseline = "top"; g.fillText(ang ? "°/s" : "in/s", 4, 2);
+  g.textBaseline = "top"; g.fillText(ang ? "°" : "in", L + pw + 6, Tp + ph + 5);
+  // actions
+  (s.ev || []).forEach(ev => { const x = X(+ev.at || 0); g.fillStyle = "#fbbf24"; g.fillRect(x - 1, Tp, 2, ph); });
+  // simulated speed: filled area
+  if (ser.length > 1) {
+    g.beginPath(); g.moveTo(X(ser[0].p), Y(0)); ser.forEach(q => g.lineTo(X(q.p), Y(q.v))); g.lineTo(X(ser[ser.length - 1].p), Y(0)); g.closePath();
+    g.globalAlpha = 0.18; g.fillStyle = acc; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); ser.forEach((q, k) => k ? g.lineTo(X(q.p), Y(q.v)) : g.moveTo(X(q.p), Y(q.v))); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
+  }
+  // max-volt cap (stepped) + handles
+  if (T.zone) {
+    const pts = [[0, s.max == null ? 12 : +s.max], ...zs.map(z => [z.at, z.max])];
+    g.setLineDash([5, 4]); g.strokeStyle = ink3; g.lineWidth = 1.5; g.beginPath();
+    pts.forEach((q, k) => { const y = Y(capFor(s, q[1])), xe = X(k < pts.length - 1 ? pts[k + 1][0] : pEnd); if (!k) g.moveTo(X(0), y); else g.lineTo(X(q[0]), y); g.lineTo(xe, y); });
+    g.stroke(); g.setLineDash([]);
+    g.textAlign = "left"; g.textBaseline = "bottom"; g.fillStyle = ink3;
+    pts.forEach((q, k) => g.fillText(num(q[1], 1) + " V", X(q[0]) + (k ? 9 : 4), Y(capFor(s, q[1])) - 3));
+    (s.zones || []).forEach((z, k) => {
+      if (!(+z.at > 0)) return; const zz = zs.find(q => q.at === +z.at); if (!zz) return;
+      g.beginPath(); g.arc(X(+z.at), Y(capFor(s, zz.max)), spDrag && spDrag.i === k ? 6.5 : 5, 0, Math.PI * 2); g.fillStyle = selc; g.fill(); g.strokeStyle = "#0b0d0f"; g.lineWidth = 1.5; g.stroke();
+    });
+  }
+}
+function wireSpeedSection(s, T, box) {
+  const on = (id, fn) => { const el = $(id); if (el) el.addEventListener("change", fn); };
+  on("spUp", ev => { pushUndo(); s.up = Math.max(0, +ev.target.value || 0); changed(); });
+  on("spDn", ev => { pushUndo(); s.dn = Math.max(0, +ev.target.value || 0); changed(); });
+  on("spAcc", ev => { pushUndo(); s.pacc = Math.max(0, +ev.target.value || 0); changed(); });
+  const zv = v => v === "" ? null : clamp(+v, 0, 12);
+  box.querySelectorAll("[data-za]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.zones[+el.dataset.za].at = Math.max(0, +el.value || 0); changed(); }));
+  box.querySelectorAll("[data-zm]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.zones[+el.dataset.zm].max = zv(el.value) ?? 12; changed(); }));
+  box.querySelectorAll("[data-zn]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.zones[+el.dataset.zn].min = zv(el.value); changed(); }));
+  box.querySelectorAll("[data-zdel]").forEach(el => el.addEventListener("click", () => { pushUndo(); s.zones.splice(+el.dataset.zdel, 1); changed(); }));
+  const addAt = (at, max) => { pushUndo(); s.zones = s.zones || []; s.zones.push({ at: +num(at, 1), max: +num(max, 1), min: null }); s.zones.sort((a, b) => a.at - b.at); changed(); };
+  const za = $("zAdd"); if (za) za.addEventListener("click", () => {
+    const e = sim.ends[sel], zs = zonesOf(s), end = Math.max(e ? e.prog : 0, s.t === "drive" ? Math.abs(+s.dist || 0) : 0);
+    const last = zs.length ? zs[zs.length - 1].at : 0, at = last ? last + (end - last) / 2 : end * 0.6;
+    addAt(at > 0 ? at : (T.ev === "in" ? 12 : 45), Math.max(2, (zs.length ? zs[zs.length - 1].max : (s.max == null ? 12 : +s.max)) / 2));
+  });
+  const cv = $("spStep"); if (!cv) return;
+  drawStepChart();
+  if (!T.zone) return;
+  const local = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  const hit = (mx, my) => { const m = cv._map, zs = zonesOf(s); let best = -1, bd = 11;
+    (s.zones || []).forEach((z, k) => { const zz = zs.find(q => q.at === +z.at); if (!zz) return; const d = Math.hypot(m.X(+z.at) - mx, m.Y(capFor(s, zz.max)) - my); if (d < bd) { bd = d; best = k; } }); return best; };
+  const toVals = (mx, my) => { const m = cv._map; const at = clamp((mx - m.L) / m.pw * m.pEnd, 0.5, m.pEnd); const v = clamp((m.Tp + m.ph - my) / m.ph * m.vTop, 0, m.vTop); return [at, clamp(Math.round(v / capFor(s, 12) * 12 * 2) / 2, 0, 12)]; };
+  const read = (mx, my) => { const r = $("spStepRead"); if (!r) return; const [at, V] = toVals(mx, my); r.textContent = `${num(at, 1)} ${T.ev === "in" ? "in" : "°"} · ${num(V, 1)} V`; };
+  cv.addEventListener("pointerdown", ev => {
+    const [mx, my] = local(ev), k = hit(mx, my);
+    if (k >= 0) { spDrag = { i: k, moved: false }; cv.setPointerCapture(ev.pointerId); ev.preventDefault(); drawStepChart(); }
+    else spDrag = { add: true, x: mx, y: my };
+  });
+  cv.addEventListener("pointermove", ev => {
+    const [mx, my] = local(ev); read(mx, my);
+    cv.style.cursor = spDrag && spDrag.i != null ? "grabbing" : hit(mx, my) >= 0 ? "grab" : "crosshair";
+    if (!spDrag || spDrag.i == null) return;
+    if (!spDrag.moved) pushUndo();
+    const [at, V] = toVals(mx, my), z = s.zones[spDrag.i]; z.at = +num(at, 1); z.max = V; spDrag.moved = true;
+    recompute(true); drawStepChart();
+  });
+  const up = ev => {
+    if (!spDrag) return; const d = spDrag; spDrag = null;
+    if (d.add) { const [mx, my] = local(ev); if (Math.hypot(mx - d.x, my - d.y) < 5) { const [at, V] = toVals(mx, my); addAt(at, V); } return; }
+    if (d.moved) { s.zones.sort((a, b) => a.at - b.at); changed(); } else drawStepChart();
+  };
+  cv.addEventListener("pointerup", up); cv.addEventListener("pointercancel", () => { spDrag = null; });
+  cv.addEventListener("pointerleave", () => { const r = $("spStepRead"); if (r) r.textContent = ""; });
+  cv.addEventListener("dblclick", ev => { const [mx, my] = local(ev), k = hit(mx, my); if (k >= 0) { pushUndo(); s.zones.splice(k, 1); changed(); } });
 }
 function renderInspectorValues() {
   const s = cur.steps[sel]; if (!s) return;
@@ -1088,6 +1384,7 @@ function renderRoutineHeader() {
 }
 function renderCode() {
   const src = genCode(cur) + ($("cPrev").checked ? genPreview(cur) : "");
+  $("cSpeed").hidden = !/speed::/.test(src);
   $("code").innerHTML = highlight(src);
 }
 function renderAll() { renderRoutineHeader(); renderStartFields(); renderStepList(); renderInspector(); if (activeTab === "code") renderCode(); }
@@ -1115,12 +1412,12 @@ function updateTimeline() {
   b.textContent = `${tot.toFixed(1)} of ${lim} s`; b.classList.toggle("over", tot > lim);
 }
 function updateRobotPose() {
-  if (!sim) return; const p = poseAt(playT);
+  if (!sim) return; const p = poseAt(playT); drawRouteChart();
   robotRoot.position.set(p.x, p.y, 0); robotRoot.rotation.z = -p.h * D2R; dirty = true; updateHud();
 }
 function updateHud() {
   if (!sim) return; const p = poseAt(playT);
-  $("hud").textContent = `robot   x ${num(p.x, 1).padStart(5)}  y ${num(p.y, 1).padStart(5)}  h ${num(wrap180(p.h), 0).padStart(4)}°` + (hudCursor ? "\n" + hudCursor : "");
+  $("hud").textContent = `robot   x ${num(p.x, 1).padStart(5)}  y ${num(p.y, 1).padStart(5)}  h ${num(wrap180(p.h), 0).padStart(4)}°\nspeed   ${num(p.v || 0, 0).padStart(3)} in/s  ${num(p.w || 0, 0).padStart(4)} °/s` + (hudCursor ? "\n" + hudCursor : "");
 }
 function frame(now) {
   if (playing && sim) {
@@ -1159,6 +1456,19 @@ function mirrorRoute() {
 }
 $("mirror").addEventListener("click", mirrorRoute);
 $("undoBtn").addEventListener("click", undo); $("redoBtn").addEventListener("click", redo);
+$("spdBtn").addEventListener("click", () => setRouteChart(!rcOn));
+["rcD", "rcT"].forEach(id => $(id).addEventListener("click", () => { rcMode = id === "rcT" ? "t" : "d"; try { localStorage.setItem("rs.spdx", rcMode); } catch (e) {} $("rcD").setAttribute("aria-pressed", String(rcMode === "d")); $("rcT").setAttribute("aria-pressed", String(rcMode === "t")); drawRouteChart(); }));
+$("rcD").setAttribute("aria-pressed", String(rcMode === "d")); $("rcT").setAttribute("aria-pressed", String(rcMode === "t"));
+$("spd").hidden = !rcOn; $("spdBtn").setAttribute("aria-pressed", String(rcOn));
+new ResizeObserver(() => drawRouteChart()).observe($("spdCv"));
+(function () {
+  const cv = $("spdCv"); let down = false;
+  const seek = ev => { const r = cv.getBoundingClientRect(), f = frameAtX(ev.clientX - r.left); if (!f) return; playing = false; setPlayBtn(); playT = f.t; updateTimeline(); updateRobotPose(); };
+  cv.addEventListener("pointerdown", ev => { down = true; cv.setPointerCapture(ev.pointerId); seek(ev); });
+  cv.addEventListener("pointermove", ev => { const r = cv.getBoundingClientRect(); rcHover = ev.clientX - r.left; if (down) seek(ev); else drawRouteChart(); });
+  cv.addEventListener("pointerup", ev => { down = false; const f = frameAtX(ev.clientX - cv.getBoundingClientRect().left); if (f && f.si >= 0 && f.si !== sel) { selAnchor = f.si; const t = playT; selectStep(f.si, true); playT = t; updateTimeline(); updateRobotPose(); } });
+  cv.addEventListener("pointerleave", () => { rcHover = null; drawRouteChart(); });
+})();
 $("clickAdd").addEventListener("click", e => e.currentTarget.setAttribute("aria-pressed", String(e.currentTarget.getAttribute("aria-pressed") !== "true")));
 function setCam(top) {
   cam = top ? camTop : camP; ctlTop.enabled = top; ctl3.enabled = !top;
