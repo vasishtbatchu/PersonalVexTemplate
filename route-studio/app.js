@@ -25,6 +25,9 @@ const faceF = { k: "dir", l: "Point with", kind: "sel", d: 1, opts: [[1, "Front"
 const tdirF = { k: "tdir", l: "Turn way", kind: "sel", d: 0, opts: [[0, "Shortest"], [1, "Clockwise"], [-1, "Counter-clockwise"]] };
 const sdirF = { k: "sdir", l: "Swing driving", kind: "sel", d: 1, opts: [[1, "Forward"], [-1, "Backward"]] };
 const overF = { k: "over", l: "Overturn", kind: "bool", d: false };
+// Chained moves (exit off): keep at least this many volts through the end instead of slowing to settle
+const carryF = { k: "carry", l: "Carry volts when exit is off (0 = slow down)", kind: "num", d: 8, step: 0.5 };
+const earlyF = { k: "early", l: "Exit off: hand off this close (in, 0 = at point)", kind: "num", d: 0, step: 0.5 };
 const xF = { k: "x", l: "X (in)", kind: "num", d: 72, step: 0.5 };
 const yF = { k: "y", l: "Y (in)", kind: "num", d: 72, step: 0.5 };
 const aF = { k: "a", l: "Heading (°)", kind: "num", d: 90, step: 1 };
@@ -33,11 +36,11 @@ const TYPES = {
   drive: { g: "Basic PID", l: "Drive", f: [distF, timeF(1500), exitF, maxF], ev: "in", zone: true, slew: true },
   turn: { g: "Basic PID", l: "Turn to angle", f: [aF, tdirF, timeF(1000), exitF, maxF], ev: "deg", zone: true },
   swing: { g: "Basic PID", l: "Swing turn", f: [aF, sdirF, timeF(1200), exitF, maxF], ev: "deg", zone: true },
-  curve: { g: "Basic PID", l: "Arc (curveCircle)", f: [{ ...aF, l: "End heading (°)" }, { k: "r", l: "Radius (in, + curves right)", kind: "num", d: 18, step: 0.5 }, timeF(2000), exitF, maxF], ev: "deg", zone: true, slew: true },
-  ptp: { g: "Odometry", l: "Drive to point", f: [xF, yF, dirF, timeF(2000), exitF, maxF, overF], pt: true, ev: "in", zone: true, slew: true },
+  curve: { g: "Basic PID", l: "Arc (curveCircle)", f: [{ ...aF, l: "End heading (°)" }, { k: "r", l: "Radius (in, + curves right)", kind: "num", d: 18, step: 0.5 }, timeF(2000), exitF, maxF, carryF], ev: "deg", zone: true, slew: true },
+  ptp: { g: "Odometry", l: "Drive to point", f: [xF, yF, dirF, timeF(2000), exitF, maxF, overF, carryF, earlyF], pt: true, ev: "in", zone: true, slew: true },
   ttp: { g: "Odometry", l: "Turn to point", f: [xF, yF, faceF, timeF(1000)], pt: true, ev: "deg" },
   stp: { g: "Odometry", l: "Swing to point", f: [xF, yF, faceF, sdirF, timeF(1200), exitF, maxF], pt: true, ev: "deg", zone: true },
-  pose: { g: "Odometry", l: "Drive to pose", f: [xF, yF, { ...aF, l: "End heading (°)" }, dirF, { k: "lead", l: "Lead (0–0.6)", kind: "num", d: 0.4, step: 0.05 }, timeF(2500), exitF, maxF, overF], pt: true, hd: true, ev: "in", zone: true, slew: true },
+  pose: { g: "Odometry", l: "Drive to pose", f: [xF, yF, { ...aF, l: "End heading (°)" }, dirF, { k: "lead", l: "Lead (0–0.6)", kind: "num", d: 0.4, step: 0.05 }, timeF(2500), exitF, maxF, overF, carryF, earlyF], pt: true, hd: true, ev: "in", zone: true, slew: true },
   dprof: { g: "Motion profiling", l: "Drive (profiled)", f: [distF, timeF(2000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }], ev: "in", pacc: "in" },
   tprof: { g: "Motion profiling", l: "Turn (profiled)", f: [aF, tdirF, timeF(1200), exitF, { k: "vmax", l: "Top speed °/s (0 = default)", kind: "num", d: 0, step: 10 }], ev: "deg", pacc: "deg" },
   path: { g: "Pure pursuit", l: "Follow path", f: [{ k: "rev", l: "Drive backward", kind: "bool", d: false }, { k: "ramsete", l: "Use RAMSETE instead", kind: "bool", d: false }, timeF(4000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }, { k: "look", l: "Lookahead in (0 = default)", kind: "num", d: 0, step: 1 }], wps: true, ev: "in", pacc: "in" },
@@ -198,12 +201,12 @@ function simulate(r) {
     const vx = x - px, vy = y - py, c = Math.cos(dh * D2R), s = Math.sin(dh * D2R);
     return [px + vx * c + vy * s, py - vx * s + vy * c];
   }
-  function pivotTurn(target, pxFn, wcf, alpha = 900) {
+  function pivotTurn(target, pxFn, wcf, alpha = 900, floorW = 0) {
     let w = 0;
     while (Math.abs(target - h) > 0.2) {
       if (out()) break;
       const rem = Math.abs(target - h), sg = Math.sign(target - h);
-      const wt = Math.min(wcf(), Math.sqrt(2 * alpha * rem) + 5);
+      const wt = Math.max(Math.min(wcf(), Math.sqrt(2 * alpha * rem) + 5), Math.min(floorW, wcf()));
       w = w < wt ? Math.min(wt, w + alpha * dt) : Math.max(wt, w - 1.5 * alpha * dt);
       const dh = sg * Math.min(w * dt, rem), [px, py] = pxFn();
       const [nx, ny] = rotAbout(px, py, dh);
@@ -218,19 +221,21 @@ function simulate(r) {
       return [x + s * half * rx, y + s * half * ry];
     }, wcf);
   }
-  function chase(getT, dir, vcf, overturn, chained) {
+  function chase(getT, dir, vcf, overturn, chained, carryV = 0, early = 0) {
     let v = 0, best = 1e9; rev = dir < 0;
+    const carry = chained && carryV > 0, floorV = carry ? capFor({ t: "ptp" }, carryV) : 0;
     for (;;) {
       if (out()) break;
       const vc = vcf();
       const T = getT(), dist = Math.hypot(T.ex - x, T.ey - y);
-      if (dist < (chained ? 3 : 0.5)) break;
+      if (dist < (carry ? Math.max(1, early) : chained ? Math.max(1, early) : 0.5)) break;
       if (dist > best + 0.4 && dist < 4) break;     // passed it
       best = Math.min(best, dist);
       let b = Math.atan2(T.cx - x, T.cy - y) * R2D; if (dir < 0) b += 180;
       const e = wrap180(b - h);
       let sc = Math.cos(e * D2R); if (!overturn && Math.abs(e) > 90) sc = 0;
-      const vt = Math.min(vc, chained ? vc : Math.max(5, 2.4 * dist)) * Math.max(sc, 0);
+      // RW with exit off and dir_change on slows down like a stop (no carry); speed::carry keeps min volts
+      const vt = (carry ? Math.max(Math.min(vc, Math.max(5, 2.4 * dist)), Math.min(floorV, vc)) : Math.min(vc, Math.max(5, 2.4 * dist))) * Math.max(sc, 0);
       v = v < vt ? Math.min(vt, v + accL * dt) : vt;
       const w = dist < 2 ? 0 : clamp(e * 7, -cfg.w, cfg.w);
       const ds = v * dt * dir;
@@ -293,12 +298,12 @@ function simulate(r) {
         const tgt = shortest(+s.a || 0), R = +s.r || 0.01, dlt = tgt - h;
         rev = !((R > 0 && dlt > 0) || (R < 0 && dlt < 0));
         const rx = Math.cos(h * D2R), ry = -Math.sin(h * D2R), cxp = x + R * rx, cyp = y + R * ry;
-        pivotTurn(tgt, () => [cxp, cyp], vcf, Math.min(900, accL / (Math.abs(R) + cfg.track / 2) * R2D)); break;
+        pivotTurn(tgt, () => [cxp, cyp], vcf, Math.min(900, accL / (Math.abs(R) + cfg.track / 2) * R2D), chained && +s.carry > 0 ? capFor(s, +s.carry) : 0); break;
       }
-      case "ptp": chase(() => ({ ex: s.x, ey: s.y, cx: s.x, cy: s.y }), +s.dir || 1, vcf, !!s.over, chained); break;
+      case "ptp": chase(() => ({ ex: s.x, ey: s.y, cx: s.x, cy: s.y }), +s.dir || 1, vcf, !!s.over, chained, +s.carry || 0, +s.early || 0); break;
       case "pose": {
         const add = s.dir < 0 ? 180 : 0, lead = clamp(+s.lead || 0, 0, 0.6);
-        chase(() => { const hyp = Math.hypot(s.x - x, s.y - y); return { ex: s.x, ey: s.y, cx: s.x - hyp * Math.sin((+s.a + add) * D2R) * lead, cy: s.y - hyp * Math.cos((+s.a + add) * D2R) * lead }; }, +s.dir || 1, vcf, !!s.over, chained);
+        chase(() => { const hyp = Math.hypot(s.x - x, s.y - y); return { ex: s.x, ey: s.y, cx: s.x - hyp * Math.sin((+s.a + add) * D2R) * lead, cy: s.y - hyp * Math.cos((+s.a + add) * D2R) * lead }; }, +s.dir || 1, vcf, !!s.over, chained, +s.carry || 0, +s.early || 0);
         break;
       }
       case "path": pursue([{ x, y }, ...(s.pts || [])], !!s.rev, s.vmax > 0 ? +s.vmax : cfg.v * 0.8, s.look > 0 ? +s.look : 12); break;
@@ -405,14 +410,17 @@ function genCode(r) {
     const pre = speedSetup(s, T), zs = zonesOf(s).filter(z => s.t !== "drive" || z.at < Math.abs(+s.dist || 0));
     pre.forEach(l => L.push(ind + l));
     const resetAfter = pre.length > 0 || zs.some(z => z.min != null);
+    const early = s.exit === false && +s.early > 0 && (s.t === "ptp" || s.t === "pose") ? `field::waitUntilNear(${num(s.x)}, ${num(s.y)}, ${num(s.early)});` : null;
     if (zs.length) genZoned(s, T, sim.starts[i] || r.start, zs, evs, ind, L);
+    else if (early && !evs.length) { L.push(`${ind}runAsync([] { ${call} });`); L.push(`${ind}${early}  // hand off early`); L.push(`${ind}speed::handoff();`); }
     else if (evs.length) {
       L.push(`${ind}runAsync([] { ${call} });`);
       evs.forEach(e => {
         L.push(`${ind}${T.ev === "in" ? "waitUntilTraveled" : "waitUntilTurned"}(${num(+e.at || 0)});${e.note ? "  // " + comment(e.note) : ""}`);
         String(e.code || "").split("\n").map(l => l.trim()).filter(Boolean).forEach(l => L.push(ind + l));
       });
-      L.push(`${ind}waitForMotion();`);
+      if (early) { L.push(`${ind}${early}  // hand off early`); L.push(`${ind}speed::handoff();`); }
+      else L.push(`${ind}waitForMotion();`);
     } else call.split("\n").forEach(l => L.push(ind + l));
     if (resetAfter) L.push(`${ind}speed::reset();`);
   });
@@ -428,6 +436,8 @@ function speedSetup(s, T) {
     const d = [+s.up > 0 ? `0->12 V in ${num(s.up, 0)} ms` : "no accel limit", +s.dn > 0 ? `12->0 V in ${num(s.dn, 0)} ms` : "no decel limit"];
     L.push(`speed::slew(${num(slewOf(s.up), 3)}, ${num(slewOf(s.dn), 3)});  // ${d.join(", ")}`);
   }
+  if (s.exit === false && +s.carry > 0 && (s.t === "ptp" || s.t === "pose" || s.t === "curve"))
+    L.push(`speed::carry(${num(s.carry)});  // keep ${num(s.carry)} V through the end, then go straight into the next move`);
   if (T.pacc && +s.pacc > 0) L.push(T.pacc === "deg" ? `speed::turnAccel(${num(s.pacc)});  // deg/s^2` : `speed::accel(${num(s.pacc)});  // in/s^2`);
   return L;
 }

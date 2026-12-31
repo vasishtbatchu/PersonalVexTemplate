@@ -11,11 +11,13 @@ double mark_traveled = 0, mark_heading = 0;
 
 // robot-config.cpp values, captured the first time anything is changed
 bool saved = false;
+bool s_dcs, s_dce;
 double s_min, s_af, s_df, s_ar, s_dr, s_acc, s_tacc;
 
 void save() {
   if (saved) return;
   s_min = min_output;
+  s_dcs = dir_change_start; s_dce = dir_change_end;
   s_af = max_slew_accel_fwd; s_df = max_slew_decel_fwd;
   s_ar = max_slew_accel_rev; s_dr = max_slew_decel_rev;
   s_acc = profile_max_accel; s_tacc = profile_turn_accel;
@@ -52,6 +54,12 @@ void handoff() {
 
 void minVolts(double volts) { save(); min_output = volts; }
 
+void carry(double volts) {
+  save();
+  dir_change_start = false; dir_change_end = false;
+  min_output = volts;
+}
+
 void slew(double accel_v, double decel_v) {
   save();
   max_slew_accel_fwd = accel_v; max_slew_accel_rev = accel_v;
@@ -64,6 +72,7 @@ void turnAccel(double deg_per_s2) { save(); profile_turn_accel = deg_per_s2; }
 void reset() {
   if (!saved) return;
   min_output = s_min;
+  dir_change_start = s_dcs; dir_change_end = s_dce;
   max_slew_accel_fwd = s_af; max_slew_decel_fwd = s_df;
   max_slew_accel_rev = s_ar; max_slew_decel_rev = s_dr;
   profile_max_accel = s_acc; profile_turn_accel = s_tacc;

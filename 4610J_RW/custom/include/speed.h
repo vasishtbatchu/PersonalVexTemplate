@@ -57,6 +57,12 @@ void waitTurned(double angle_deg);
 // End the running (async) motion so the next piece can take over.
 void handoff();
 
+// Chained moves (exit = false): with dir_change_start/end on (our config),
+// RW's moveToPoint, boomerang and curveCircle slow down like a stop and then
+// leave, which stutters. carry() turns both off and sets min_output, so the
+// move keeps at least `volts` through its end and the next move starts at speed.
+void carry(double volts);
+
 // Per-motion settings. All of them are undone by reset().
 void minVolts(double volts);                   // RW min_output
 void slew(double accel_v, double decel_v);     // RW max_slew_* (fwd and rev)
