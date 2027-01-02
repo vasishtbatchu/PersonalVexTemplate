@@ -2,8 +2,10 @@
 #include "vex.h"
 #include "motor-control.h"
 #include "path-following.h"
+#include "hardware.h"
 #include "../include/speed.h"
 #include "../include/field.h"
+#include <vector>
 
 namespace speed {
 
@@ -88,6 +90,52 @@ void decelInto(double x, double y, int dir, double decel_in_s2,
   profile_max_accel = decel_in_s2;
   driveProfiled(dir < 0 ? -d : d, time_limit_msec, exit, 0);
   profile_max_accel = keep;
+}
+
+void curveTo(double x, double y, int dir, double time_limit_msec,
+             std::initializer_list<CurvePt> curve) {
+  std::vector<CurvePt> c(curve.begin(), curve.end());
+  if (c.empty()) return;
+  double end_speed = c.back().ips;
+  auto speedAt = [&](double d, double& slope) {
+    slope = 0;
+    if (d <= c.front().in) return c.front().ips;
+    for (size_t i = 1; i < c.size(); i++) {
+      if (d <= c[i].in) {
+        double span = c[i].in - c[i - 1].in;
+        slope = span > 1e-6 ? (c[i].ips - c[i - 1].ips) / span : 0;
+        return c[i - 1].ips + slope * (d - c[i - 1].in);
+      }
+    }
+    return end_speed;
+  };
+  beginMotion();
+  double start_time = hw::timeMsec(), start_traveled = odom_traveled_in;
+  double tx = field::toRwX(x), ty = field::toRwY(y);
+  // the line through the target, square to the start direction: crossing it = arrived
+  double ux = tx - x_pos, uy = ty - y_pos, ul = hypot(ux, uy);
+  if (ul < 0.5) { endMotion(); return; }
+  ux /= ul; uy /= ul;
+  double creep = end_speed > 1 ? end_speed : 4;   // never stall short of the point
+  while (motionActive(start_time, time_limit_msec)) {
+    double dx = tx - x_pos, dy = ty - y_pos, dist = hypot(dx, dy);
+    if (dist < 0.5 || dx * ux + dy * uy <= 0) break;
+    double slope, v = speedAt(odom_traveled_in - start_traveled, slope);
+    v = fmax(v, fmin(creep, dist * 4));   // always roll: a curve starting at 0 in/s would never start
+    double accel = slope * v;   // d(v)/dt = dv/ds * v, for the kA feedforward
+    double turn = 0;
+    if (dist > 6) {
+      double bearing = atan2(dx, dy) * 180.0 / M_PI + (dir < 0 ? 180.0 : 0.0);
+      double err = normalizeTarget(bearing) - getInertialHeading();
+      turn = fmax(-v, fmin(v, 0.8 * err));
+    }
+    double fwd = dir < 0 ? -v : v, fa = dir < 0 ? -accel : accel;
+    driveWheelSpeeds(fwd + turn, fwd - turn, fa, fa);
+    hw::sleepMsec(10);
+  }
+  if (end_speed <= 1) hw::stopDrive(hw::Stop::hold);
+  correct_angle = getInertialHeading();
+  endMotion();
 }
 
 void reset() {

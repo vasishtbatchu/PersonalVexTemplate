@@ -40,6 +40,7 @@ const TYPES = {
   curve: { g: "Basic PID", l: "Arc (curveCircle)", f: [{ ...aF, l: "End heading (°)" }, { k: "r", l: "Radius (in, + curves right)", kind: "num", d: 18, step: 0.5 }, timeF(2000), exitF, maxF, carryF], ev: "deg", zone: true, slew: true },
   ptp: { g: "Odometry", l: "Drive to point", f: [xF, yF, dirF, timeF(2000), exitF, maxF, overF, decelF, carryF, earlyF], pt: true, ev: "in", zone: true, slew: true },
   ttp: { g: "Odometry", l: "Turn to point", f: [xF, yF, faceF, timeF(1000)], pt: true, ev: "deg" },
+  cptp: { g: "Odometry", l: "Drive to point (speed curve)", f: [xF, yF, dirF, timeF(2500), { k: "endV", l: "Speed at the point, in/s (0 = stop there)", kind: "num", d: 0, step: 1 }], pt: true, ev: "in", curve: true },
   stp: { g: "Odometry", l: "Swing to point", f: [xF, yF, faceF, sdirF, timeF(1200), exitF, maxF], pt: true, ev: "deg", zone: true },
   pose: { g: "Odometry", l: "Drive to pose", f: [xF, yF, { ...aF, l: "End heading (°)" }, dirF, { k: "lead", l: "Lead (0–0.6)", kind: "num", d: 0.4, step: 0.05 }, timeF(2500), exitF, maxF, overF, carryF, earlyF], pt: true, hd: true, ev: "in", zone: true, slew: true },
   dprof: { g: "Motion profiling", l: "Drive (profiled)", f: [distF, timeF(2000), exitF, { k: "vmax", l: "Top speed in/s (0 = default)", kind: "num", d: 0, step: 1 }], ev: "in", pacc: "in" },
@@ -155,6 +156,18 @@ function zonesOf(s) {
   return s.zones.filter(z => +z.at > 0).map(z => ({ ...z, at: +z.at })).sort((a, b) => a.at - b.at)
     .map(z => { m = z.max === "" || z.max == null ? m : clamp(+z.max, 0, 12); return { at: z.at, max: m, min: z.min === "" || z.min == null ? null : clamp(+z.min, 0, 12) }; });
 }
+// speed curve of a "Drive to point (speed curve)" step: points {d in from start, v in/s} + the end speed at the point
+function curvePts(s, total) {
+  const pts = (s.curve || []).map(p => ({ d: clamp(+p.d || 0, 0, total), v: Math.max(0, +p.v || 0) })).filter(p => p.d < total - 0.05).sort((a, b) => a.d - b.d);
+  if (!pts.length || pts[0].d > 0) pts.unshift({ d: 0, v: pts.length ? pts[0].v : 0 });
+  pts.push({ d: total, v: Math.max(0, +s.endV || 0) });
+  return pts;
+}
+function curveAt(pts, d) {
+  if (d <= pts[0].d) return pts[0].v;
+  for (let i = 1; i < pts.length; i++) if (d <= pts[i].d) { const a = pts[i - 1], b = pts[i], u = (d - a.d) / Math.max(b.d - a.d, 1e-6); return a.v + (b.v - a.v) * u; }
+  return pts[pts.length - 1].v;
+}
 function simulate(r) {
   const dt = 0.01;
   let x = r.start.x, y = r.start.y, h = r.start.h, t = 0;
@@ -162,7 +175,8 @@ function simulate(r) {
   // speed state for the running step: zone list, current max volts, accel limits, last speeds
   let zs = [], zi = 0, curMax = 12, curStep = null, unit = null, accL = cfg.a, decL = 2 * cfg.a, lastV = 0, lastW = 0, dTot = 0;
   const prog = () => unit === "deg" ? turned : traveled;
-  const capNow = () => curStep && TYPES[curStep.t] && TYPES[curStep.t].zone ? capFor(curStep, curMax) : null;
+  let curCurve = null;
+  const capNow = () => curCurve ? curveAt(curCurve, traveled) : curStep && TYPES[curStep.t] && TYPES[curStep.t].zone ? capFor(curStep, curMax) : null;
   const frames = [{ t, x, y, h, si, rev, v: 0, w: 0, d: 0, p: 0, c: null }], starts = [], ends = [], marks = [], resets = [];
   const rec = () => frames.push({ t, x, y, h, si, rev, v: lastV, w: lastW, d: dTot, p: prog(), c: capNow() });
   const out = () => { if (t - t0 >= lim) { timedOut = true; return true; } return false; };
@@ -301,6 +315,25 @@ function simulate(r) {
         const rx = Math.cos(h * D2R), ry = -Math.sin(h * D2R), cxp = x + R * rx, cyp = y + R * ry;
         pivotTurn(tgt, () => [cxp, cyp], vcf, Math.min(900, accL / (Math.abs(R) + cfg.track / 2) * R2D), chained && +s.carry > 0 ? capFor(s, +s.carry) : 0); break;
       }
+      case "cptp": {
+        // speed::curveTo: steer at the point, speed from the curve (drive limits still apply)
+        const total = Math.hypot(s.x - x, s.y - y); curCurve = curvePts(s, total);
+        const sg = +s.dir < 0 ? -1 : 1, endV = curCurve[curCurve.length - 1].v; rev = sg < 0;
+        let v = 0; const ux = (s.x - x) / Math.max(total, 1e-6), uy = (s.y - y) / Math.max(total, 1e-6);
+        for (;;) {
+          if (out()) break;
+          const dx = s.x - x, dy = s.y - y, dist = Math.hypot(dx, dy);
+          if (dist < 0.5 || dx * ux + dy * uy <= 0) break;
+          let vt = Math.min(curveAt(curCurve, traveled), cfg.v);
+          vt = Math.max(vt, Math.min(endV > 1 ? endV : 4, dist * 4));
+          v = v < vt ? Math.min(vt, v + cfg.a * dt) : Math.max(vt, v - 2 * cfg.a * dt);
+          let b = Math.atan2(dx, dy) * R2D + (sg < 0 ? 180 : 0);
+          const w = dist > 6 ? clamp(wrap180(b - h) * 7, -cfg.w, cfg.w) : 0;
+          const ds = Math.min(v * dt, dist) * sg;
+          tick(ds * Math.sin(h * D2R), ds * Math.cos(h * D2R), w * dt);
+        }
+        curCurve = null; break;
+      }
       case "ptp": {
         const A = +s.decel || 0;
         if (A > 0) {
@@ -381,6 +414,10 @@ function genCall(s, st, o = {}) {
     case "swing": return `swing(${args([A(`normalizeTarget(${num(s.a)})`), A(num(s.sdir || 1)), A(num(s.time)), ...tail(s)])});`;
     case "curve": return `curveCircle(${args([A(num(s.a)), A(num(s.r)), A(num(s.time)), ...tail(s)])});`;
     case "ptp": return `field::moveToPoint(${args([A(num(s.x)), A(num(s.y)), A(num(s.dir || 1)), A(num(s.time)), ...tail(s, [A(s.over ? "true" : "false", !s.over)])])});`;
+    case "cptp": {
+      const total = Math.hypot(s.x - st.x, s.y - st.y), pts = curvePts(s, total);
+      return `speed::curveTo(${num(s.x)}, ${num(s.y)}, ${num(s.dir || 1)}, ${num(s.time)}, {${pts.map(p => `{${num(p.d, 1)}, ${num(p.v, 1)}}`).join(", ")}});`;
+    }
     case "ttp": return `field::turnToPoint(${num(s.x)}, ${num(s.y)}, ${num(s.dir || 1)}, ${num(s.time)});`;
     case "stp": return `swing(${args([A(`field::angleTo(${num(s.x)}, ${num(s.y)}, ${num(s.dir || 1)})`), A(num(s.sdir || 1)), A(num(s.time)), ...tail(s)])});`;
     case "pose": return `field::boomerang(${args([A(num(s.x)), A(num(s.y)), A(num(s.dir || 1)), A(num(s.a)), A(num(s.lead)), A(num(s.time)), ...tail(s, [A(s.over ? "true" : "false", !s.over)])])});`;
@@ -1053,6 +1090,7 @@ function recompute(live) {
   if (!playing && !live) playT = sel >= 0 && sim.ends[sel] ? sim.ends[sel].t : 0;
   if (live && drag) playT = drag.si != null && sim.ends[drag.si] ? sim.ends[drag.si].t : 0;
   if (live && !spDrag) setTimeout(drawStepChart, 0);
+  if (live && !cvDrag) setTimeout(drawCurveChart, 0);
   rebuildOverlay(); updateTimeline(); updateRobotPose(); renderStepsMeta();
   if (activeTab === "code") renderCode();
 }
@@ -1133,7 +1171,7 @@ function frameAtX(mx) {
 function changed() { recompute(); renderStepList(); renderInspector(); scheduleSave(); }
 function defaultsFor(t) {
   const o = { id: uid(), t, note: "" }, T = TYPES[t]; T.f.forEach(f => o[f.k] = f.d); if (T.ev) o.ev = [];
-  if (T.zone) o.zones = []; if (T.slew) { o.up = 0; o.dn = 0; } if (T.pacc) o.pacc = 0;
+  if (T.zone) o.zones = []; if (T.curve) o.curve = [{ d: 0, v: 0 }, { d: 8, v: 50 }, { d: 20, v: 50 }]; if (T.slew) { o.up = 0; o.dn = 0; } if (T.pacc) o.pacc = 0;
   return o;
 }
 function insertStep(t, at) {
@@ -1168,6 +1206,7 @@ function stepSummary(s) {
     case "swing": return `→ ${num(s.a, 0)}° ${d(s.sdir)}`;
     case "curve": return `→ ${num(s.a, 0)}° r ${num(s.r, 1)}`;
     case "ptp": return `(${num(s.x, 1)}, ${num(s.y, 1)}) ${d(s.dir)}`;
+    case "cptp": return `(${num(s.x, 1)}, ${num(s.y, 1)}) ${d(s.dir)} → ${num(+s.endV || 0, 0)} in/s`;
     case "ttp": case "stp": return `face (${num(s.x, 1)}, ${num(s.y, 1)})`;
     case "pose": return `(${num(s.x, 1)}, ${num(s.y, 1)}) ${num(s.a, 0)}° ${d(s.dir)}`;
     case "path": return `${(s.pts || []).length} pts${s.rev ? " back" : ""}${s.ramsete ? " ramsete" : ""}`;
@@ -1266,6 +1305,7 @@ function renderInspector() {
     html += `<div class="sec"><h3>Actions during this move</h3>${(s.ev || []).map((e, i) => `<div class="ev"><label class="f">After ${evUnit}<input type="number" step="1" data-ea="${i}" value="${esc(e.at)}"></label><div><textarea rows="2" data-ec="${i}" spellcheck="false" placeholder="cascade_pid(300);">${esc(e.code || "")}</textarea><input type="text" data-en="${i}" value="${esc(e.note || "")}" placeholder="note" style="margin-top:4px"></div><button class="btn dng" data-edel="${i}" aria-label="Remove action" style="margin-top:17px">×</button></div>`).join("")}<button class="btn" id="eAdd">Add action at a distance</button><p class="hint">Runs the move with runAsync(), waits until it has ${T.ev === "in" ? "travelled" : "turned"} that far, runs your code, then waits for the move to finish.</p></div>`;
   }
   if (T.zone || T.slew || T.pacc) html += speedSection(s, T);
+  if (T.curve) html += curveSection(s);
   const e = sim.ends[sel];
   if (e) html += `<p class="hint">Ends at (${num(e.x, 1)}, ${num(e.y, 1)}) heading ${num(wrap180(e.h), 0)}° after ${e.dur.toFixed(2)} s.</p>${e.timedOut ? `<p class="warnline">Runs out of time before it finishes: raise the time limit or the speed.</p>` : ""}`;
   html += `</div>`;
@@ -1287,6 +1327,85 @@ function renderInspector() {
   box.querySelectorAll("[data-en]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.ev[+el.dataset.en].note = el.value; changed(); }));
   box.querySelectorAll("[data-edel]").forEach(el => el.addEventListener("click", () => { pushUndo(); s.ev.splice(+el.dataset.edel, 1); changed(); }));
   if (T.zone || T.slew || T.pacc) wireSpeedSection(s, T, box);
+  if (T.curve) wireCurveSection(s, box);
+}
+
+// ---- speed curve editor ("Drive to point (speed curve)") ----------------------
+function stepTotal(i) { const s = cur.steps[i], st = sim.starts[i] || cur.start; return Math.max(1, Math.hypot(s.x - st.x, s.y - st.y)); }
+function curveSection(s) {
+  const pts = s.curve || [];
+  let h = `<div class="sec"><h3>Speed curve · ${num(stepTotal(sel), 1)} in to the point</h3><div class="chartbox"><canvas id="cvCurve" height="190" aria-label="Speed against distance for this step; drag the points"></canvas><div class="chartread" id="cvRead"></div></div>`;
+  h += `<p class="legendline"><span><i class="dash"></i>your curve</span><span><i style="background:var(--accent)"></i>simulated</span><span><i style="background:var(--sel);border-radius:50%;width:8px;height:8px"></i>drag · click to add · double-click to remove</span></p>`;
+  h += `<div class="row" style="margin-top:6px;gap:6px">${[["Smooth stop", "stop"], ["Slow to cruise", "cruise"], ["Fast + gentle end", "gentle"]].map(p => `<button class="btn" data-cpre="${p[1]}">${p[0]}</button>`).join("")}</div>`;
+  h += `<div style="margin-top:8px">${pts.map((p, i) => `<div class="zrow" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px"><label class="f">At in<input type="number" step="0.5" data-cd="${i}" value="${esc(p.d)}"></label><label class="f">Speed in/s<input type="number" step="1" min="0" data-cv="${i}" value="${esc(p.v)}"></label><button class="btn dng" data-cdel="${i}" aria-label="Remove point" style="margin-top:17px">×</button></div>`).join("")}<button class="btn" id="cAdd">Add point</button></div>`;
+  h += `<p class="hint">The robot tracks this speed against inches driven (straight lines between points) while it steers at the point; the last point is the point itself, at "Speed at the point". End above 0 to slow down and keep rolling into the next move. Your drivetrain tops out near ${num(cfg.v, 0)} in/s (Robot tab).</p></div>`;
+  return h;
+}
+let cvDrag = null;
+function drawCurveChart() {
+  const cv = $("cvCurve"); if (!cv || sel < 0) return;
+  const s = cur.steps[sel]; if (!s || s.t !== "cptp") return;
+  const total = stepTotal(sel), pts = curvePts(s, total), ser = stepSeries(sel);
+  const W = cv.clientWidth || 340, H = 190, dpr = window.devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr; const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const css = getComputedStyle(document.documentElement), col = k => css.getPropertyValue(k).trim() || "#888";
+  const ink3 = col("--ink3"), line = col("--line"), acc = col("--accent");
+  const vTop = Math.max(cfg.v, ...pts.map(p => p.v), ...ser.map(q => q.v)) * 1.08;
+  const L = 34, R = 26, Tp = 18, B = 20, pw = W - L - R, ph = H - Tp - B;
+  const X = d => L + d / total * pw, Y = v => Tp + ph - v / vTop * ph;
+  cv._map = { L, Tp, pw, ph, total, vTop, X, Y };
+  g.clearRect(0, 0, W, H); g.font = "10.5px JetBrains Mono, monospace"; g.fillStyle = ink3; g.strokeStyle = line; g.lineWidth = 1;
+  const nice = r => { const m = 10 ** Math.floor(Math.log10(r)), n = r / m; return (n < 1.5 ? 1 : n < 3.5 ? 2 : n < 7.5 ? 5 : 10) * m; };
+  const yS = nice(vTop / 4), xS = nice(total / 5);
+  g.textAlign = "right"; g.textBaseline = "middle";
+  for (let v = 0; v <= vTop; v += yS) { g.beginPath(); g.moveTo(L, Math.round(Y(v)) + .5); g.lineTo(L + pw, Math.round(Y(v)) + .5); g.stroke(); g.fillText(num(v, 0), L - 5, Y(v)); }
+  g.textAlign = "center"; g.textBaseline = "top";
+  for (let d = 0; d <= total + 1e-6; d += xS) g.fillText(num(d, 0), X(d), Tp + ph + 5);
+  g.textAlign = "left"; g.fillText("in/s", 4, 2); g.fillText("in", L + pw + 6, Tp + ph + 5);
+  (s.ev || []).forEach(ev => { g.fillStyle = "#fbbf24"; g.fillRect(X(+ev.at || 0) - 1, Tp, 2, ph); });
+  if (ser.length > 1) {
+    g.beginPath(); g.moveTo(X(ser[0].p), Y(0)); ser.forEach(q => g.lineTo(X(q.p), Y(q.v))); g.lineTo(X(ser[ser.length - 1].p), Y(0)); g.closePath();
+    g.globalAlpha = .18; g.fillStyle = acc; g.fill(); g.globalAlpha = 1;
+    g.beginPath(); ser.forEach((q, k) => k ? g.lineTo(X(q.p), Y(q.v)) : g.moveTo(X(q.p), Y(q.v))); g.strokeStyle = acc; g.lineWidth = 2; g.stroke();
+  }
+  g.setLineDash([5, 4]); g.strokeStyle = ink3; g.lineWidth = 1.6; g.beginPath(); pts.forEach((p, k) => k ? g.lineTo(X(p.d), Y(p.v)) : g.moveTo(X(p.d), Y(p.v))); g.stroke(); g.setLineDash([]);
+  g.fillStyle = "#38bdf8"; g.strokeStyle = "#0b0d0f"; g.lineWidth = 1.5;
+  (s.curve || []).forEach((p, k) => { if (+p.d >= total - 0.05) return; g.beginPath(); g.arc(X(clamp(+p.d, 0, total)), Y(+p.v || 0), cvDrag && cvDrag.i === k ? 6.5 : 5, 0, Math.PI * 2); g.fill(); g.stroke(); });
+  g.beginPath(); g.rect(X(total) - 5, Y(+s.endV || 0) - 5, 10, 10); g.fill(); g.stroke();
+}
+function wireCurveSection(s, box) {
+  s.curve = s.curve || [];
+  const sortC = () => s.curve.sort((a, b) => a.d - b.d);
+  box.querySelectorAll("[data-cd]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.curve[+el.dataset.cd].d = Math.max(0, +el.value || 0); sortC(); changed(); }));
+  box.querySelectorAll("[data-cv]").forEach(el => el.addEventListener("change", () => { pushUndo(); s.curve[+el.dataset.cv].v = Math.max(0, +el.value || 0); changed(); }));
+  box.querySelectorAll("[data-cdel]").forEach(el => el.addEventListener("click", () => { pushUndo(); s.curve.splice(+el.dataset.cdel, 1); changed(); }));
+  const ca = $("cAdd"); if (ca) ca.addEventListener("click", () => { pushUndo(); const t = stepTotal(sel), l = s.curve[s.curve.length - 1]; const d = l ? (l.d + t) / 2 : t / 2; s.curve.push({ d: +num(d, 1), v: l ? l.v : 30 }); sortC(); changed(); });
+  box.querySelectorAll("[data-cpre]").forEach(el => el.addEventListener("click", () => {
+    pushUndo(); const t = stepTotal(sel), top = Math.round(cfg.v * 0.85);
+    const P = { stop: [[0, 0], [Math.min(8, t * .25), top], [t * .55, top]], cruise: [[0, 0], [Math.min(8, t * .25), top], [t * .55, top], [t * .85, 18]], gentle: [[0, 0], [Math.min(6, t * .2), cfg.v], [t * .7, cfg.v], [t * .9, 12]] }[el.dataset.cpre];
+    s.curve = P.map(q => ({ d: +num(q[0], 1), v: +num(q[1], 0) })); s.endV = el.dataset.cpre === "stop" ? 0 : el.dataset.cpre === "cruise" ? 18 : 6; changed();
+  }));
+  const cv = $("cvCurve"); if (!cv) return;
+  drawCurveChart();
+  const local = ev => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+  const toVals = (mx, my) => { const m = cv._map; return [clamp((mx - m.L) / m.pw * m.total, 0, m.total), clamp((m.Tp + m.ph - my) / m.ph * m.vTop, 0, m.vTop)]; };
+  const hit = (mx, my) => { const m = cv._map; let best = null, bd = 11;
+    s.curve.forEach((p, k) => { if (+p.d >= m.total - 0.05) return; const d = Math.hypot(m.X(+p.d) - mx, m.Y(+p.v) - my); if (d < bd) { bd = d; best = k; } });
+    const de = Math.hypot(m.X(m.total) - mx, m.Y(+s.endV || 0) - my); if (de < bd) best = "end"; return best; };
+  cv.addEventListener("pointerdown", ev => { const [mx, my] = local(ev), k = hit(mx, my);
+    if (k != null) { cvDrag = { i: k, moved: false }; cv.setPointerCapture(ev.pointerId); ev.preventDefault(); } else cvDrag = { add: true, x: mx, y: my }; });
+  cv.addEventListener("pointermove", ev => { const [mx, my] = local(ev), [d, v] = toVals(mx, my);
+    $("cvRead").textContent = `${num(d, 1)} in · ${num(v, 0)} in/s`;
+    cv.style.cursor = cvDrag && cvDrag.i != null ? "grabbing" : hit(mx, my) != null ? "grab" : "crosshair";
+    if (!cvDrag || cvDrag.i == null) return;
+    if (!cvDrag.moved) pushUndo(); cvDrag.moved = true;
+    if (cvDrag.i === "end") s.endV = Math.round(v); else { const p = s.curve[cvDrag.i]; p.d = +num(Math.min(d, cv._map.total - 0.5), 1); p.v = Math.round(v); }
+    recompute(true); drawCurveChart(); });
+  cv.addEventListener("pointerup", ev => { if (!cvDrag) return; const dd = cvDrag; cvDrag = null;
+    if (dd.add) { const [mx, my] = local(ev); if (Math.hypot(mx - dd.x, my - dd.y) < 5) { const [d, v] = toVals(mx, my); pushUndo(); s.curve.push({ d: +num(d, 1), v: Math.round(v) }); sortC(); changed(); } return; }
+    if (dd.moved) { sortC(); changed(); } else drawCurveChart(); });
+  cv.addEventListener("dblclick", ev => { const [mx, my] = local(ev), k = hit(mx, my); if (k != null && k !== "end") { pushUndo(); s.curve.splice(k, 1); changed(); } });
+  cv.addEventListener("pointerleave", () => { $("cvRead").textContent = ""; });
 }
 
 // ---- per-step speed section: chart + speed changes + accel ramps ----------------

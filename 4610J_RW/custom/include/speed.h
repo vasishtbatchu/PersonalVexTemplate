@@ -37,6 +37,7 @@
 // speed::reset() puts every value back to what robot-config.cpp sets.
 // ============================================================================
 #pragma once
+#include <initializer_list>
 
 namespace speed {
 
@@ -73,6 +74,19 @@ void carry(double volts);
 // RW's driveProfiled, which slows down evenly to 0 on the point (field frame).
 void decelInto(double x, double y, int dir, double decel_in_s2,
                double time_limit_msec, bool exit = true);
+
+// Drive to (x, y) (field frame) following YOUR speed curve: a list of
+// {inches driven, in/s} points, straight lines between them. The robot steers
+// at the point and tracks the curve with RW's feedforward wheel-speed control
+// (driveWheelSpeeds), so decelerations are smooth, not voltage steps.
+//   Last point 0 in/s -> it stops and holds on the point.
+//   Last point > 0    -> it keeps that speed through the point and ends there,
+//                        so the next motion starts while rolling.
+// Works with runAsync / waitUntilTraveled / cancelMotion like any RW motion.
+//   speed::curveTo(96, 48, 1, 2500, {{0, 0}, {8, 50}, {30, 50}, {40, 18}});
+struct CurvePt { double in, ips; };
+void curveTo(double x, double y, int dir, double time_limit_msec,
+             std::initializer_list<CurvePt> curve);
 
 // Per-motion settings. All of them are undone by reset().
 void minVolts(double volts);                   // RW min_output
