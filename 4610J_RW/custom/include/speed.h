@@ -63,6 +63,17 @@ void handoff();
 // move keeps at least `volts` through its end and the next move starts at speed.
 void carry(double volts);
 
+// Smooth slow-down into a point, for picking up a standing pin/cup without
+// knocking it over. Start a chained field::moveToPoint to (x, y) first, e.g.
+//     speed::carry(12);
+//     runAsync([] { field::moveToPoint(96, 48, 1, 2000, false, 12); });
+//     speed::decelInto(96, 48, 1, 60, 2000);
+// It waits until the robot is just far enough away to stop at `decel_in_s2`
+// from the speed it has now, ends the moveToPoint, and finishes the move with
+// RW's driveProfiled, which slows down evenly to 0 on the point (field frame).
+void decelInto(double x, double y, int dir, double decel_in_s2,
+               double time_limit_msec, bool exit = true);
+
 // Per-motion settings. All of them are undone by reset().
 void minVolts(double volts);                   // RW min_output
 void slew(double accel_v, double decel_v);     // RW max_slew_* (fwd and rev)

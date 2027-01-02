@@ -3,6 +3,7 @@
 #include "motor-control.h"
 #include "path-following.h"
 #include "../include/speed.h"
+#include "../include/field.h"
 
 namespace speed {
 
@@ -68,6 +69,26 @@ void slew(double accel_v, double decel_v) {
 
 void accel(double in_per_s2) { save(); profile_max_accel = in_per_s2; }
 void turnAccel(double deg_per_s2) { save(); profile_turn_accel = deg_per_s2; }
+
+void decelInto(double x, double y, int dir, double decel_in_s2,
+               double time_limit_msec, bool exit) {
+  if (decel_in_s2 < 5) decel_in_s2 = 5;
+  // wait for the point where braking at decel_in_s2 from the current speed ends on (x, y)
+  while (isMotionRunning()) {
+    double d = hypot(x - field::x(), y - field::y());
+    double v = fabs(odom_speed_ips);
+    if (d <= v * v / (2 * decel_in_s2) + 0.5) break;
+    wait(10, msec);
+  }
+  handoff();
+  double d = hypot(x - field::x(), y - field::y());
+  if (d < 0.25) return;
+  save();
+  double keep = profile_max_accel;
+  profile_max_accel = decel_in_s2;
+  driveProfiled(dir < 0 ? -d : d, time_limit_msec, exit, 0);
+  profile_max_accel = keep;
+}
 
 void reset() {
   if (!saved) return;
